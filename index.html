@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Poster Maker – Tạo poster áo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;800&display=swap&subset=vietnamese" rel="stylesheet">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Poppins,system-ui,sans-serif;background:#f2f2f4;color:#1a1a1a}
+  header{padding:20px 28px;background:#111;color:#fff}
+  header h1{margin:0;font-size:20px;font-weight:600}
+  header p{margin:4px 0 0;font-size:13px;color:#aaa}
+  .wrap{display:grid;grid-template-columns:320px minmax(0,560px);gap:24px;padding:24px 28px;align-items:start}
+  .panel{background:#fff;border-radius:12px;padding:18px;box-shadow:0 1px 3px rgba(0,0,0,.08);position:sticky;top:16px}
+  label{display:block;font-size:13px;font-weight:600;margin:14px 0 6px}
+  label:first-child{margin-top:0}
+  input[type=text],select{width:100%;padding:10px 12px;border:1px solid #d6d6db;border-radius:8px;font:inherit;font-size:14px}
+  .hint{font-size:12px;color:#777;margin-top:4px}
+  .row{display:flex;gap:10px;align-items:center}
+  input[type=color]{width:44px;height:36px;border:1px solid #d6d6db;border-radius:8px;padding:2px;background:#fff}
+  .check{display:flex;gap:8px;align-items:center;font-size:13px;margin-top:8px;font-weight:400}
+  button{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:10px 14px;font-size:14px;font-weight:600}
+  .primary{background:#111;color:#fff;width:100%;margin-top:18px}
+  .primary:hover{background:#333}
+  .primary:disabled{background:#bbb;cursor:not-allowed}
+  .ghost{background:#eee;color:#111}
+  .card{background:#fff;border-radius:12px;padding:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .card canvas{width:100%;height:auto;display:block;border-radius:6px;background:#111}
+  @media (max-width:800px){.wrap{grid-template-columns:1fr}.panel{position:static}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Poster Maker</h1>
+  <p>Nhập loại áo, thương hiệu và ảnh PNG sản phẩm → bấm tải poster PNG.</p>
+</header>
+
+<div class="wrap">
+  <div class="panel">
+    <label for="type">Loại áo</label>
+    <input id="type" type="text" value="Hoodie" placeholder="VD: Hoodie, Polo, T-Shirt…">
+
+    <label for="brand">Nhà sản xuất / Thương hiệu</label>
+    <input id="brand" type="text" value="MY BRAND" placeholder="VD: ONE THINK">
+
+    <label for="photo">Ảnh sản phẩm (PNG tách nền)</label>
+    <input id="photo" type="file" accept="image/*">
+    <label class="check"><input id="rmbg" type="checkbox"> Tự xóa nền trơn (nếu ảnh còn nền trắng/xám)</label>
+    <button id="clearPhoto" class="ghost" style="margin-top:8px;font-size:12px;padding:6px 10px">Bỏ ảnh</button>
+
+    <label>Nền poster</label>
+    <select id="bgMode">
+      <option value="default">Nền đen khói (mặc định)</option>
+      <option value="color">Chọn màu</option>
+      <option value="image">Ảnh nền của tôi</option>
+    </select>
+    <div id="bgColorBox" style="display:none;margin-top:8px">
+      <div id="swatches" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+      <div class="row" style="margin-top:8px"><input id="bgColor" type="color" value="#1b2445"><span class="hint" style="margin:0">Màu tùy chọn</span></div>
+    </div>
+    <div id="bgImageBox" style="display:none;margin-top:8px">
+      <input id="bgFile" type="file" accept="image/*">
+      <label class="check"><input id="bgDim" type="checkbox" checked> Làm tối nhẹ ảnh nền cho chữ dễ đọc</label>
+    </div>
+    <div class="hint">Chữ màu trắng → hợp nền tối.</div>
+
+    <label for="ratio">Khổ ảnh</label>
+    <select id="ratio">
+      <option value="1080x1350">4:5 – 1080×1350 (Instagram)</option>
+      <option value="1080x1620">2:3 – 1080×1620 (Pinterest)</option>
+      <option value="1080x1440">3:4 – 1080×1440</option>
+      <option value="1080x1920">9:16 – 1080×1920 (Story/TikTok)</option>
+      <option value="2160x2700">4:5 – 2160×2700 (in ấn)</option>
+    </select>
+
+    <button id="dl" class="primary" disabled>Tải poster (PNG)</button>
+    <div id="dlHint" class="hint">Chọn ảnh sản phẩm để tải poster.</div>
+  </div>
+
+  <div class="card"><canvas id="cv"></canvas></div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let photo=null, rawPhoto=null, bgImg=null;
+
+const noise=(()=>{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');const d=x.createImageData(256,256);
+  for(let i=0;i<d.data.length;i+=4){const v=Math.random()*255;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=22;}x.putImageData(d,0,0);return c;})();
+
+function headlineOf(type){
+  const s=type.trim().replace(/^(áo|ao)\s+/i,'');
+  if(/hoodie|polo|sweater|jacket|t-?shirt|tee|shirt|blazer|cardigan|bomber|tank/i.test(s)) return s.toUpperCase();
+  return type.trim().toUpperCase();
+}
+// big text: cap height capH, shrunk horizontally to fit maxW
+function bigText(ctx,text,cx,top,maxW,capH,fill,font,weight){
+  ctx.save();ctx.font=`${weight} 100px ${font}, Impact, sans-serif`;
+  const asc=ctx.measureText('H').actualBoundingBoxAscent||72, w=ctx.measureText(text).width;
+  const sy=capH/asc, sx=Math.min(sy,maxW/w);
+  ctx.translate(cx,top+capH);ctx.scale(sx,sy);ctx.textAlign='center';ctx.fillStyle=fill;ctx.fillText(text,0,0);ctx.restore();
+}
+function txt(ctx,s,x,y,{size=20,weight=400,color='#fff',spacing=0}={}){
+  ctx.save();ctx.font=`${weight} ${size}px Poppins, sans-serif`;ctx.fillStyle=color;ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.letterSpacing=spacing+'px';const mw=ctx.canvas.width*.88,tw=ctx.measureText(s).width;
+  if(tw>mw){ctx.font=`${weight} ${size*mw/tw}px Poppins, sans-serif`;ctx.letterSpacing=spacing*mw/tw+'px';}
+  ctx.fillText(s,x,y);ctx.restore();
+}
+function drawProduct(ctx,cx,cy,bw,bh,shadow=true){
+  if(!photo) return;
+  const k=Math.min(bw/photo.width,bh/photo.height),w=photo.width*k,h=photo.height*k;
+  ctx.save();if(shadow){ctx.shadowColor='rgba(0,0,0,.5)';ctx.shadowBlur=bw*.06;ctx.shadowOffsetY=bh*.03;}
+  ctx.drawImage(photo,cx-w/2,cy-h/2,w,h);ctx.restore();
+}
+function floorShadow(ctx,cx,cy,rw,rh,alpha){
+  ctx.save();const g=ctx.createRadialGradient(cx,cy,0,cx,cy,rw);g.addColorStop(0,`rgba(0,0,0,${alpha})`);g.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle=g;ctx.translate(cx,cy);ctx.scale(1,rh/rw);ctx.translate(-cx,-cy);ctx.beginPath();ctx.arc(cx,cy,rw,0,Math.PI*2);ctx.fill();ctx.restore();
+}
+
+function render(){
+  const [W,H]=$('ratio').value.split('x').map(Number);const c=$('cv');c.width=W;c.height=H;const ctx=c.getContext('2d');
+  const u=W/1080, mode=$('bgMode').value;
+  const type=$('type').value.trim()||'T-Shirt', brand=$('brand').value.trim()||'BRAND';
+  // background
+  if(mode==='color'){ctx.fillStyle=$('bgColor').value;ctx.fillRect(0,0,W,H);
+    const v=ctx.createRadialGradient(W/2,H*.45,H*.2,W/2,H*.5,H*.8);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.25)');ctx.fillStyle=v;ctx.fillRect(0,0,W,H);}
+  else if(mode==='image'&&bgImg){const k=Math.max(W/bgImg.width,H/bgImg.height);ctx.drawImage(bgImg,(W-bgImg.width*k)/2,(H-bgImg.height*k)/2,bgImg.width*k,bgImg.height*k);
+    if($('bgDim').checked){ctx.fillStyle='rgba(0,0,0,.3)';ctx.fillRect(0,0,W,H);}}
+  else{const g=ctx.createRadialGradient(W*.5,H*.45,0,W*.5,H*.5,H*.8);g.addColorStop(0,'#2a2a2a');g.addColorStop(.7,'#121212');g.addColorStop(1,'#060606');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);}
+  // smoke puffs
+  if(mode!=='image'){ctx.save();ctx.filter=`blur(${30*u}px)`;
+    [[.08,.05,.16],[.2,.1,.1],[.92,.04,.15],[.8,.09,.09],[.05,.95,.12],[.95,.9,.1]].forEach(([x,y,r])=>{
+      for(let k=0;k<5;k++){const cx=W*(x+Math.sin(k*2.1)*.05),cy=H*(y+Math.cos(k*1.7)*.03),R=W*r*(.6+k*.1);
+        const g=ctx.createRadialGradient(cx,cy,0,cx,cy,R);g.addColorStop(0,'rgba(200,200,200,.10)');g.addColorStop(1,'rgba(200,200,200,0)');
+        ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,R,0,Math.PI*2);ctx.fill();}});
+    ctx.restore();}
+  // floating blurred copies
+  const ghost=(cx,cy,sz,rot,blur)=>{ctx.save();ctx.filter=`blur(${blur*u}px) brightness(.75)`;ctx.translate(cx,cy);ctx.rotate(rot);drawProduct(ctx,0,0,sz,sz,false);ctx.restore();};
+  ghost(W*.05,H*.5,W*.26,.5,4);ghost(W*.95,H*.27,W*.22,-.35,3);
+  ctx.fillStyle=ctx.createPattern(noise,'repeat');ctx.fillRect(0,0,W,H);
+  // brand + headline
+  const top=H*.06;
+  txt(ctx,brand.toUpperCase(),W*.5,top+H*.025,{size:46*u,weight:600,spacing:8*u});
+  const capH=Math.min(H*.135,W*.2);
+  bigText(ctx,headlineOf(type),W*.5,top+H*.065,W*.84,capH,'#fff','Poppins',800);
+  // product overlapping the headline
+  const pTop=top+H*.065+capH*.55, pBot=H*.94;
+  if(photo){floorShadow(ctx,W*.5,pBot-H*.01,W*.32,H*.02,.6);drawProduct(ctx,W*.5,(pTop+pBot)/2,W*.84,pBot-pTop);}
+  else{ctx.save();ctx.strokeStyle='rgba(255,255,255,.35)';ctx.setLineDash([14*u,10*u]);ctx.lineWidth=3*u;
+    ctx.strokeRect(W*.18,pTop+H*.03,W*.64,pBot-pTop-H*.06);ctx.restore();
+    txt(ctx,'Chọn ảnh PNG sản phẩm',W*.5,(pTop+pBot)/2,{size:34*u,weight:600,color:'rgba(255,255,255,.6)'});}
+  $('dl').disabled=!photo;$('dlHint').style.display=photo?'none':'block';
+}
+let tm;function schedule(){clearTimeout(tm);tm=setTimeout(render,100);}
+
+function processPhoto(){
+  if(!rawPhoto){photo=null;return;}
+  const k=Math.min(1,1600/Math.max(rawPhoto.width,rawPhoto.height));
+  const w=Math.round(rawPhoto.width*k),h=Math.round(rawPhoto.height*k);
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(rawPhoto,0,0,w,h);
+  const id=x.getImageData(0,0,w,h),d=id.data;
+  if($('rmbg').checked){
+    const cs=[0,w-1,(h-1)*w,(h-1)*w+w-1];let r=0,g=0,b=0,opaque=0;
+    cs.forEach(p=>{r+=d[p*4];g+=d[p*4+1];b+=d[p*4+2];opaque+=d[p*4+3]>200?1:0;});r/=4;g/=4;b/=4;
+    if(opaque>=3){
+      const tol=48*48,seen=new Uint8Array(w*h),q=new Int32Array(w*h);let qh=0,qt=0;
+      const push=p=>{if(seen[p])return;const i=p*4,dr=d[i]-r,dg=d[i+1]-g,db=d[i+2]-b;if(dr*dr+dg*dg+db*db<tol){seen[p]=1;q[qt++]=p;}};
+      for(let i=0;i<w;i++){push(i);push((h-1)*w+i);}for(let j=0;j<h;j++){push(j*w);push(j*w+w-1);}
+      while(qh<qt){const p=q[qh++];d[p*4+3]=0;const px=p%w;if(px>0)push(p-1);if(px<w-1)push(p+1);if(p>=w)push(p-w);if(p<w*(h-1))push(p+w);}
+      for(let p=0;p<w*h;p++){if(seen[p])continue;const px=p%w;
+        if((px>0&&seen[p-1])||(px<w-1&&seen[p+1])||(p>=w&&seen[p-w])||(p<w*(h-1)&&seen[p+w]))d[p*4+3]=140;}
+      x.putImageData(id,0,0);
+    }
+  }
+  let x0=w,y0=h,x1=0,y1=0;
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++)if(d[(j*w+i)*4+3]>20){if(i<x0)x0=i;if(i>x1)x1=i;if(j<y0)y0=j;if(j>y1)y1=j;}
+  if(x1<=x0||y1<=y0){photo=c;return;}
+  const t=document.createElement('canvas');t.width=x1-x0+1;t.height=y1-y0+1;t.getContext('2d').drawImage(c,-x0,-y0);photo=t;
+}
+function slug(x){return x.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/gi,'d').replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,'').toLowerCase();}
+
+$('photo').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const img=new Image();img.onload=()=>{rawPhoto=img;processPhoto();render();};img.src=URL.createObjectURL(f);});
+$('rmbg').addEventListener('change',()=>{processPhoto();render();});
+$('clearPhoto').onclick=()=>{rawPhoto=null;photo=null;$('photo').value='';render();};
+const PALETTE=['#000000','#1d1d1d','#3a3a3a','#1b2445','#22304f','#2f4a3a','#7a1f2b','#4a2c22','#b38b6d','#9aa58a','#c8a96a','#d9d9d9'];
+PALETTE.forEach(c=>{const b=document.createElement('button');b.title=c;b.style.cssText=`width:28px;height:28px;padding:0;border-radius:6px;border:1px solid #ccc;background:${c}`;
+  b.onclick=()=>{$('bgColor').value=c;render();};$('swatches').appendChild(b);});
+$('bgMode').addEventListener('change',()=>{$('bgColorBox').style.display=$('bgMode').value==='color'?'block':'none';
+  $('bgImageBox').style.display=$('bgMode').value==='image'?'block':'none';render();});
+$('bgFile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const img=new Image();img.onload=()=>{bgImg=img;render();};img.src=URL.createObjectURL(f);});
+['type','brand','ratio','bgColor','bgDim'].forEach(id=>$(id).addEventListener('input',schedule));
+$('dl').onclick=()=>$('cv').toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);
+  a.download=`poster_${slug($('brand').value||'brand')}_${slug($('type').value||'ao')}.png`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);},'image/png');
+
+Promise.all(['800 100px Poppins','600 20px Poppins'].map(f=>document.fonts.load(f).catch(()=>{}))).finally(render);
+render();
+</script>
+</body>
+</html>
