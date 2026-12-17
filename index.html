@@ -35,7 +35,7 @@
 <body>
 <header>
   <h1>Poster Maker</h1>
-  <p>Nhập loại áo, thương hiệu và ảnh PNG sản phẩm → bấm tải poster PNG.</p>
+  <p>Nhập loại áo, thương hiệu và ảnh sản phẩm (tự xóa nền) → bấm tải poster PNG.</p>
 </header>
 
 <div class="wrap">
@@ -46,9 +46,16 @@
     <label for="brand">Nhà sản xuất / Thương hiệu</label>
     <input id="brand" type="text" value="MY BRAND" placeholder="VD: ONE THINK">
 
-    <label for="photo">Ảnh sản phẩm (PNG tách nền)</label>
+    <label for="photo">Ảnh sản phẩm</label>
     <input id="photo" type="file" accept="image/*">
-    <label class="check"><input id="rmbg" type="checkbox"> Tự xóa nền trơn (nếu ảnh còn nền trắng/xám)</label>
+    <label for="rmMode" style="font-weight:400;margin-top:10px">Xóa nền ảnh sản phẩm</label>
+    <select id="rmMode">
+      <option value="ai">Tự động bằng AI (khuyên dùng)</option>
+      <option value="flat">Nền trơn đơn giản (trắng/xám)</option>
+      <option value="none">Không xóa (ảnh đã tách nền)</option>
+    </select>
+    <div id="rmStatus" class="hint" style="display:none"></div>
+    <div class="hint">AI chạy ngay trên máy bạn, ảnh không gửi đi đâu. Lần đầu cần tải mô hình (~80 MB), các lần sau nhanh hơn.</div>
     <button id="clearPhoto" class="ghost" style="margin-top:8px;font-size:12px;padding:6px 10px">Bỏ ảnh</button>
 
     <label>Nền poster</label>
@@ -85,7 +92,7 @@
 
 <script>
 const $=id=>document.getElementById(id);
-let photo=null, rawPhoto=null, bgImg=null;
+let photo=null, rawPhoto=null, aiPhoto=null, photoFile=null, aiJob=0, bgImg=null;
 
 const noise=(()=>{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');const d=x.createImageData(256,256);
   for(let i=0;i<d.data.length;i+=4){const v=Math.random()*255;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=22;}x.putImageData(d,0,0);return c;})();
@@ -150,18 +157,19 @@ function render(){
   if(photo){floorShadow(ctx,W*.5,pBot-H*.01,W*.32,H*.02,.6);drawProduct(ctx,W*.5,(pTop+pBot)/2,W*.84,pBot-pTop);}
   else{ctx.save();ctx.strokeStyle='rgba(255,255,255,.35)';ctx.setLineDash([14*u,10*u]);ctx.lineWidth=3*u;
     ctx.strokeRect(W*.18,pTop+H*.03,W*.64,pBot-pTop-H*.06);ctx.restore();
-    txt(ctx,'Chọn ảnh PNG sản phẩm',W*.5,(pTop+pBot)/2,{size:34*u,weight:600,color:'rgba(255,255,255,.6)'});}
+    txt(ctx,'Chọn ảnh sản phẩm',W*.5,(pTop+pBot)/2,{size:34*u,weight:600,color:'rgba(255,255,255,.6)'});}
   $('dl').disabled=!photo;$('dlHint').style.display=photo?'none':'block';
 }
 let tm;function schedule(){clearTimeout(tm);tm=setTimeout(render,100);}
 
 function processPhoto(){
   if(!rawPhoto){photo=null;return;}
-  const k=Math.min(1,1600/Math.max(rawPhoto.width,rawPhoto.height));
-  const w=Math.round(rawPhoto.width*k),h=Math.round(rawPhoto.height*k);
-  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(rawPhoto,0,0,w,h);
+  const mode=$('rmMode').value, src=(mode==='ai'&&aiPhoto)?aiPhoto:rawPhoto;
+  const k=Math.min(1,1600/Math.max(src.width,src.height));
+  const w=Math.round(src.width*k),h=Math.round(src.height*k);
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(src,0,0,w,h);
   const id=x.getImageData(0,0,w,h),d=id.data;
-  if($('rmbg').checked){
+  if(mode==='flat'){
     const cs=[0,w-1,(h-1)*w,(h-1)*w+w-1];let r=0,g=0,b=0,opaque=0;
     cs.forEach(p=>{r+=d[p*4];g+=d[p*4+1];b+=d[p*4+2];opaque+=d[p*4+3]>200?1:0;});r/=4;g/=4;b/=4;
     if(opaque>=3){
@@ -181,9 +189,39 @@ function processPhoto(){
 }
 function slug(x){return x.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/gi,'d').replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,'').toLowerCase();}
 
-$('photo').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const img=new Image();img.onload=()=>{rawPhoto=img;processPhoto();render();};img.src=URL.createObjectURL(f);});
-$('rmbg').addEventListener('change',()=>{processPhoto();render();});
-$('clearPhoto').onclick=()=>{rawPhoto=null;photo=null;$('photo').value='';render();};
+/* ---------- AI background removal (@imgly/background-removal, runs in the browser) ---------- */
+let bgLib=null;
+function status(msg){const el=$('rmStatus');el.style.display=msg?'block':'none';el.textContent=msg||'';}
+function hasTransparency(img){
+  const c=document.createElement('canvas');const k=Math.min(1,200/Math.max(img.width,img.height));c.width=Math.max(1,Math.round(img.width*k));c.height=Math.max(1,Math.round(img.height*k));
+  const x=c.getContext('2d');x.drawImage(img,0,0,c.width,c.height);const d=x.getImageData(0,0,c.width,c.height).data;
+  let t=0;for(let i=3;i<d.length;i+=4)if(d[i]<200)t++;return t>d.length/4*.02;
+}
+function loadImg(src){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src;});}
+async function runAI(){
+  if(!photoFile||$('rmMode').value!=='ai'||aiPhoto) return;
+  if(hasTransparency(rawPhoto)){status('Ảnh đã có nền trong suốt – không cần xóa nền.');return;}
+  const job=++aiJob;
+  try{
+    status('Đang tải bộ xóa nền AI…');
+    if(!bgLib) bgLib=await import('https://esm.sh/@imgly/background-removal@1.7.0');
+    const blob=await bgLib.removeBackground(photoFile,{model:'isnet_fp16',output:{format:'image/png'},
+      progress:(key,cur,total)=>{if(job!==aiJob)return;
+        if(key.startsWith('fetch')&&total)status(`Đang tải mô hình AI… ${Math.round(cur/total*100)}%`);
+        else if(key.startsWith('compute'))status('Đang xóa nền…');}});
+    if(job!==aiJob) return;
+    aiPhoto=await loadImg(URL.createObjectURL(blob));
+    status('Đã xóa nền xong ✓');processPhoto();render();
+  }catch(err){
+    if(job!==aiJob) return;
+    console.error(err);status('Không xóa nền bằng AI được (kiểm tra mạng). Bạn thử chọn "Nền trơn đơn giản".');
+  }
+}
+$('photo').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;
+  photoFile=f;aiPhoto=null;aiJob++;status('');
+  rawPhoto=await loadImg(URL.createObjectURL(f));processPhoto();render();runAI();});
+$('rmMode').addEventListener('change',()=>{status('');processPhoto();render();runAI();});
+$('clearPhoto').onclick=()=>{rawPhoto=aiPhoto=photoFile=null;aiJob++;photo=null;$('photo').value='';status('');render();};
 const PALETTE=['#000000','#1d1d1d','#3a3a3a','#1b2445','#22304f','#2f4a3a','#7a1f2b','#4a2c22','#b38b6d','#9aa58a','#c8a96a','#d9d9d9'];
 PALETTE.forEach(c=>{const b=document.createElement('button');b.title=c;b.style.cssText=`width:28px;height:28px;padding:0;border-radius:6px;border:1px solid #ccc;background:${c}`;
   b.onclick=()=>{$('bgColor').value=c;render();};$('swatches').appendChild(b);});
@@ -197,5 +235,6 @@ $('dl').onclick=()=>$('cv').toBlob(b=>{const a=document.createElement('a');a.hre
 Promise.all(['800 100px Poppins','600 20px Poppins'].map(f=>document.fonts.load(f).catch(()=>{}))).finally(render);
 render();
 </script>
+<footer style="padding:0 28px 24px;font-size:12px;color:#888">Xóa nền bằng <a href="https://github.com/imgly/background-removal-js" style="color:#888">@imgly/background-removal</a> (AGPL-3.0). Mã nguồn trang: <a href="https://github.com/akistruong/poster-maker" style="color:#888">github.com/akistruong/poster-maker</a></footer>
 </body>
 </html>
