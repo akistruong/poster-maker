@@ -6,7 +6,7 @@
 <title>Poster Maker – Tạo poster & video áo</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Anton&family=Poppins:wght@400;600;800&display=swap&subset=vietnamese" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@700&family=Big+Shoulders+Display:wght@900&family=Barlow+Condensed:wght@800&family=Montserrat:wght@900&family=League+Spartan:wght@800&family=Unbounded:wght@800&family=Be+Vietnam+Pro:wght@800&family=Playfair+Display:wght@800&family=Prata&family=Cormorant+Garamond:wght@700&family=Dancing+Script:wght@700&family=Poppins:wght@400;600;800&display=swap&subset=vietnamese" rel="stylesheet">
 <style>
   *{box-sizing:border-box}
   body{margin:0;font-family:Poppins,system-ui,sans-serif;background:#f2f2f4;color:#1a1a1a}
@@ -157,6 +157,14 @@
     <select id="vPos"><option value="mid">Giữa</option><option value="top">Trên</option><option value="bot">Dưới</option></select>
     <label for="vSize">Cỡ chữ tiêu đề</label>
     <input id="vSize" type="range" min="0.6" max="1.6" step="0.05" value="1">
+    <label for="vAnim">Hiệu ứng chữ (21 kiểu)</label>
+    <select id="vAnim"></select>
+    <button id="vDemo" class="ghost" style="margin-top:8px;font-size:12px;padding:6px 10px">▶ Xem thử hiệu ứng chữ</button>
+    <label for="vFontMain">Font dòng chính</label>
+    <select id="vFontMain"></select>
+    <label for="vFontSub">Font dòng phụ</label>
+    <select id="vFontSub"></select>
+    <div class="hint">Các font đều có đủ dấu tiếng Việt.</div>
 
     <label for="vMusic">Nhạc nền (không bắt buộc)</label>
     <input id="vMusic" type="file" accept="audio/*,video/*">

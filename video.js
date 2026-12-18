@@ -1,4 +1,5 @@
 // Tạo video: ghép các đoạn ngắn, zoom-in mượt từng đoạn, tiêu đề theo đoạn, xuất MP4 (WebCodecs + mp4-muxer)
+import { FONTS, ANIMS, fontOf, drawTitle as drawTitleFx } from './titles.js';
 const $ = id => document.getElementById(id);
 const clips = [];           // {id,file,url,el,dur,vw,vh,start,len,zoom,fx,fy,title,main,sub,thumb}
 let uid = 0;
@@ -44,31 +45,18 @@ function drawClip(ctx, W, H, c, local) {
   if (c.title && (c.main || c.sub)) drawTitle(ctx, W, H, c, local);
 }
 function drawTitle(ctx, W, H, c, local) {
-  const k = num($('vSize').value, 1), pos = $('vPos').value;
-  const a = easeOut(local / 0.35);                  // hiện ra trong 0.35s đầu
-  const sc = 1.12 - 0.12 * a;
-  const cy = pos === 'top' ? H * 0.2 : pos === 'bot' ? H * 0.74 : H * 0.48;
-  const mainSize = Math.min(W * 0.13, H * 0.075) * k, subSize = mainSize * 0.38;
-  ctx.save();
-  ctx.globalAlpha = a;
-  ctx.translate(W / 2, cy); ctx.scale(sc, sc);
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = mainSize * 0.25; ctx.shadowOffsetY = mainSize * 0.04;
-  ctx.fillStyle = '#fff';
-  const hasSub = !!c.sub;
-  if (c.main) {
-    ctx.font = `${mainSize}px Anton, Impact, sans-serif`;
-    let w = ctx.measureText(c.main).width; const max = W * 0.86;
-    if (w > max) ctx.font = `${mainSize * max / w}px Anton, Impact, sans-serif`;
-    ctx.fillText(c.main, 0, hasSub ? -subSize * 0.75 : 0);
-  }
-  if (hasSub) {
-    ctx.font = `600 ${subSize}px Poppins, sans-serif`;
-    let w = ctx.measureText(c.sub).width; const max = W * 0.86;
-    if (w > max) ctx.font = `600 ${subSize * max / w}px Poppins, sans-serif`;
-    ctx.fillText(c.sub, 0, c.main ? mainSize * 0.5 + subSize * 0.35 : 0);
-  }
-  ctx.restore();
+  drawTitleFx(ctx, W, H, c, local, { size: num($('vSize').value, 1), pos: $('vPos').value, mainFont: $('vFontMain').value, subFont: $('vFontSub').value });
+}
+// hiệu ứng của đoạn: riêng đoạn > chung; "random" = mỗi đoạn một kiểu khác nhau
+function animOf(c) {
+  const g = c.anim || $('vAnim').value;
+  if (g !== 'random') return g;
+  const i = clips.indexOf(c); const pool = ANIMS.map(a => a[0]).filter(a => a !== 'fade');
+  return pool[(i * 7 + 3) % pool.length];
+}
+function fontsReady() {
+  return Promise.all([fontOf($('vFontMain').value), fontOf($('vFontSub').value)]
+    .map(f => document.fonts.load(`${f.weight} 100px "${f.family}"`).catch(() => {})));
 }
 
 /* ---------------- clip list UI ---------------- */
@@ -85,7 +73,7 @@ async function addFiles(files) {
     const c = {
       id: ++uid, file, url, el, dur, vw: el.videoWidth, vh: el.videoHeight,
       start: 0, len: Math.min(num($('vLen').value, 1.5), dur), zoom: num($('vZoom').value, 1.2),
-      fx: 0.5, fy: 0.45, title: clips.length === 0, main: '', sub: '', thumb: null
+      fx: 0.5, fy: 0.45, title: clips.length === 0, main: '', sub: '', anim: '', thumb: null
     };
     clips.push(c);
     await seekEl(el, Math.min(dur * 0.3, 0.5));
@@ -118,6 +106,10 @@ function renderList() {
           <div class="grid2" style="display:${c.title ? 'grid' : 'none'}">
             <div><label>Dòng chính</label><input type="text" data-k="main" value="${(c.main || '').replace(/"/g, '&quot;')}" placeholder="${$('vMain').value.replace(/"/g, '&quot;')}"></div>
             <div><label>Dòng phụ</label><input type="text" data-k="sub" value="${(c.sub || '').replace(/"/g, '&quot;')}" placeholder="${$('vSub').value.replace(/"/g, '&quot;')}"></div>
+            <div style="grid-column:1/3"><label>Hiệu ứng chữ</label><select data-k="anim">
+              <option value="">Theo cài đặt chung</option>
+              ${ANIMS.map(([v, t]) => `<option value="${v}" ${c.anim === v ? 'selected' : ''}>${t}</option>`).join('')}
+            </select></div>
           </div>
         </div>
       </div>
@@ -132,12 +124,12 @@ function renderList() {
       inp.addEventListener(inp.type === 'checkbox' || inp.tagName === 'SELECT' ? 'change' : 'input', () => {
         const k = inp.dataset.k;
         if (k === 'title') { c.title = inp.checked; d.querySelector('.titlebox .grid2').style.display = c.title ? 'grid' : 'none'; }
-        else if (k === 'main' || k === 'sub') c[k] = inp.value;
+        else if (k === 'main' || k === 'sub' || k === 'anim') c[k] = inp.value;
         else if (k === 'zoom') c.zoom = num(inp.value, 1);
         else if (k === 'start') c.start = Math.min(Math.max(0, num(inp.value, 0)), Math.max(0, c.dur - 0.2));
         else if (k === 'len') c.len = Math.max(0.2, num(inp.value, 1.5));
         if (c.start + c.len > c.dur) c.len = Math.max(0.2, c.dur - c.start);
-        refresh(); previewAt(clipStart(i) + (k === 'zoom' ? c.len * 0.9 : 0.4));
+        refresh(); previewAt(clipStart(i) + (k === 'zoom' ? c.len * 0.9 : k === 'anim' ? 0.3 : 0.4));
       });
     });
     d.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
@@ -157,7 +149,7 @@ function drawThumb(cv, c) {
   x.beginPath(); x.moveTo(px - 14, py); x.lineTo(px + 14, py); x.moveTo(px, py - 14); x.lineTo(px, py + 14); x.stroke();
 }
 // tiêu đề mặc định lấy từ ô chung nếu đoạn chưa sửa riêng
-function resolved(c) { return { ...c, main: c.main || $('vMain').value.trim(), sub: c.sub || $('vSub').value.trim() }; }
+function resolved(c) { return { ...c, main: c.main || $('vMain').value.trim(), sub: c.sub || $('vSub').value.trim(), anim: animOf(c) }; }
 
 /* ---------------- preview player ---------------- */
 const cv = $('vCanvas');
@@ -263,7 +255,7 @@ async function exportMp4() {
   const btn = $('vExport'); btn.disabled = true;
   try {
     const { W, H } = size(); const T = totalDur(); const N = Math.round(T * FPS);
-    status('Đang chuẩn bị…'); progress(0);
+    status('Đang chuẩn bị…'); progress(0); await fontsReady();
     const { Muxer, ArrayBufferTarget } = await import('https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/+esm');
 
     // video codec
@@ -356,6 +348,18 @@ $('vApplyAll').onclick = () => {
 };
 ['vMain', 'vSub'].forEach(id => $(id).addEventListener('input', () => { renderList(); refresh(); }));
 ['vPos', 'vSize', 'vRatio'].forEach(id => $(id).addEventListener('input', refresh));
+$('vAnim').innerHTML = ANIMS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('') + '<option value="random">Ngẫu nhiên – mỗi đoạn một kiểu</option>';
+$('vFontMain').innerHTML = FONTS.map(f => `<option value="${f.id}">${f.label}</option>`).join('');
+$('vFontSub').innerHTML = FONTS.map(f => `<option value="${f.id}" ${f.id === 'poppins' ? 'selected' : ''}>${f.label}</option>`).join('');
+['vFontMain', 'vFontSub'].forEach(id => $(id).addEventListener('change', () => fontsReady().then(refresh)));
+$('vAnim').addEventListener('change', () => { refresh(); const i = Math.max(0, clips.findIndex(c => c.title)); if (clips.length) previewAt(clipStart(i) + 0.3); });
+let demoT = null;
+$('vDemo').onclick = () => {           // phát thử hiệu ứng chữ của đoạn có tiêu đề đầu tiên
+  const i = clips.findIndex(c => c.title); if (i < 0) { status('Hãy tick "Tiêu đề" ở ít nhất một đoạn.'); return; }
+  stop(); cancelAnimationFrame(demoT); const t0 = performance.now(), st = clipStart(i), len = Math.min(1.2, clips[i].len);
+  const step = () => { const t = (performance.now() - t0) / 1000; if (t > len) return; previewAt(st + t); demoT = requestAnimationFrame(step); };
+  step();
+};
 $('vMusic').onchange = () => {
   if (music) { music.pause(); URL.revokeObjectURL(musicUrl); music = null; }
   const f = $('vMusic').files[0]; if (!f) return;
@@ -366,7 +370,7 @@ $('vPlay').onclick = () => playing ? stop() : play();
 $('vSeek').oninput = e => { if (playing) stop(); previewAt(num(e.target.value, 0)); };
 $('vExport').onclick = exportMp4;
 
-document.fonts.load('100px Anton').catch(() => {}).finally(refresh);
+fontsReady().finally(refresh);
 refresh();
 
 // cho phép kiểm thử
