@@ -137,6 +137,13 @@
   .grp>summary:hover{color:#555}
   .grp>label:first-of-type{margin-top:6px}
   .grp{padding-bottom:4px}
+  .presets{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+  .presets button{background:#5d6066;border-radius:8px;padding:8px 6px 6px;display:flex;flex-direction:column;align-items:center;gap:3px;outline:2px solid transparent}
+  .presets button.on{outline-color:#111}
+  .presets b{font:400 22px Anton,Impact,sans-serif;letter-spacing:.5px;line-height:1.1}
+  .presets span{font-size:10.5px;color:#eee;font-weight:500}
+  .sw{display:flex;flex-wrap:wrap;gap:4px;flex:1}
+  .sw button{width:20px;height:20px;padding:0;border-radius:5px;border:1px solid #ccc}
   @media (max-width:1100px){.vwrap{grid-template-columns:1fr}.vwrap .panel{position:static}}
 </style>
 <div class="vwrap">
@@ -179,6 +186,21 @@
     <label for="vFontSub">Font dòng phụ</label>
     <select id="vFontSub"></select>
     <div class="hint">Các font đều có đủ dấu tiếng Việt.</div>
+    </details>
+
+    <details class="grp"><summary>Màu chữ &amp; bóng</summary>
+    <label>Phối sẵn (gợi ý)</label>
+    <div id="vPresets" class="presets"></div>
+    <label for="vColor">Màu dòng chính</label>
+    <div class="row"><input id="vColor" type="color" value="#ffffff"><div class="sw" data-for="vColor" data-set="text"></div></div>
+    <label for="vSubColor">Màu dòng phụ</label>
+    <div class="row"><input id="vSubColor" type="color" value="#ffffff"><div class="sw" data-for="vSubColor" data-set="text"></div></div>
+    <label for="vShadow">Kiểu bóng chữ</label>
+    <select id="vShadow"></select>
+    <label for="vShColor">Màu bóng</label>
+    <div class="row"><input id="vShColor" type="color" value="#000000"><div class="sw" data-for="vShColor" data-set="shadow"></div></div>
+    <label for="vShStr">Độ đậm bóng</label>
+    <input id="vShStr" type="range" min="0.3" max="2" step="0.1" value="1">
     </details>
 
     <details class="grp"><summary>Âm thanh</summary>
@@ -423,6 +445,44 @@ const rnd = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; 
 const stag = (i, n, p, spread = 0.5) => cl((p - (n > 1 ? i / (n - 1) : 0) * spread) / (1 - spread));
 const GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&*';
 
+// màu chữ hiện tại (đổi theo dòng chính / dòng phụ) và chữ tương phản dùng trong hộp
+let INK = '#fff';
+function hexRgb(h) { h = (h || '#000').replace('#', ''); if (h.length === 3) h = [...h].map(x => x + x).join(''); const n = parseInt(h, 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+const rgba = (h, a) => { const [r, g, b] = hexRgb(h); return `rgba(${r},${g},${b},${Math.max(0, Math.min(1, a))})`; };
+const contrastOf = h => { const [r, g, b] = hexRgb(h); return (r * 0.299 + g * 0.587 + b * 0.114) > 150 ? '#111' : '#fff'; };
+const SHADOWS = [
+  ['none', 'Không bóng'], ['soft', 'Bóng mềm (mặc định)'], ['strong', 'Bóng đậm'], ['hard', 'Bóng đổ cứng (retro)'],
+  ['glow', 'Phát sáng'], ['neon', 'Neon'], ['stroke', 'Viền chữ'], ['extrude', 'Nổi 3D'],
+];
+/* Gắn kiểu bóng vào ctx cho 1 dòng chữ. Viền / nổi 3D / neon cần vẽ thêm nên bọc lại ctx.fillText. */
+function applyShadow(ctx, size, sh) {
+  const s = sh.strength, col = sh.color;
+  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+  delete ctx.fillText;
+  switch (sh.type) {
+    case 'soft': ctx.shadowColor = rgba(col, 0.55 * s); ctx.shadowBlur = size * 0.25 * s; ctx.shadowOffsetY = size * 0.04; break;
+    case 'strong': ctx.shadowColor = rgba(col, Math.min(1, 0.9 * s)); ctx.shadowBlur = size * 0.45 * s; ctx.shadowOffsetY = size * 0.07 * s; break;
+    case 'hard': ctx.shadowColor = rgba(col, 1); ctx.shadowOffsetX = ctx.shadowOffsetY = size * 0.05 * s; break;
+    case 'glow': ctx.shadowColor = rgba(col, 0.95); ctx.shadowBlur = size * 0.4 * s; break;
+    case 'neon': case 'stroke': case 'extrude': {
+      const orig = CanvasRenderingContext2D.prototype.fillText;
+      ctx.fillText = function (t, x, y) {
+        if (this.__plain) return orig.call(this, t, x, y);
+        this.save();
+        if (sh.type === 'stroke') {
+          this.lineJoin = 'round'; this.strokeStyle = col; this.lineWidth = size * 0.09 * s; this.strokeText(t, x, y);
+        } else if (sh.type === 'extrude') {
+          const n = Math.max(2, Math.round(size * 0.07 * s / Math.max(1, size * 0.008))), st = size * 0.07 * s / n;
+          this.fillStyle = col; for (let i = n; i >= 1; i--) orig.call(this, t, x + i * st, y + i * st);
+        } else {           // neon: 2 lớp sáng màu bóng + lõi chữ
+          this.shadowColor = rgba(col, 1); this.shadowBlur = size * 0.5 * s; orig.call(this, t, x, y);
+          this.shadowBlur = size * 0.18 * s; orig.call(this, t, x, y);
+        }
+        this.restore(); orig.call(this, t, x, y);
+      };
+    }
+  }
+}
 // khung ôm sát nét chữ thật (để chữ nằm chính giữa khung, cả ngang lẫn dọc)
 function glyphBox(ctx, text, padX, padY) {
   const m = ctx.measureText(text), l = m.actualBoundingBoxLeft, r = m.actualBoundingBoxRight;
@@ -446,10 +506,10 @@ function drawLine(ctx, anim, text, size, p, t, W) {
     case 'bounce': each((l, i) => { const q = stag(i, n, p, .55); if (q <= 0) return; ctx.translate(0, -(1 - eBounce(q)) * size * 1.4); put(l); }); break;
     case 'boxed': {
       const B = glyphBox(ctx, text, size * 0.25, size * 0.2), g = eOut(p / 0.55);
-      ctx.save(); ctx.shadowColor = 'transparent'; ctx.fillStyle = '#fff';
+      ctx.save(); ctx.shadowColor = 'transparent'; ctx.fillStyle = INK;
       ctx.rotate(-0.05 * (1 - eOut(p)));
       ctx.fillRect(B.x, B.y, B.w * g, B.h);
-      ctx.fillStyle = '#111'; ctx.globalAlpha = cl((p - .35) / .4); ctx.fillText(text, 0, 0); ctx.restore(); break;
+      ctx.fillStyle = contrastOf(INK); ctx.__plain = true; ctx.globalAlpha = cl((p - .35) / .4); ctx.fillText(text, 0, 0); ctx.__plain = false; ctx.restore(); break;
     }
     case 'clock': each((l, i) => { const q = eBack(stag(i, n, p)); if (stag(i, n, p) <= 0) return; ctx.translate(l.cx, 0); ctx.rotate(-(1 - q) * Math.PI / 2); ctx.globalAlpha *= cl(stag(i, n, p) * 3); ctx.fillText(l.ch, 0, 0); }); break;
     case 'conveyor': {
@@ -461,7 +521,7 @@ function drawLine(ctx, anim, text, size, p, t, W) {
     case 'flicker': { const fr = Math.floor(t * 24); each((l, i) => { const th = rnd(i, 1) * 0.7;
       const on = p >= 1 || (p > th && rnd(i, fr) > 0.35); if (!on) return; ctx.globalAlpha *= p >= 1 ? 1 : 0.5 + 0.5 * rnd(i, fr + 7); put(l); }); break; }
     case 'flooded': {
-      ctx.save(); ctx.lineWidth = Math.max(2, size * 0.03); ctx.strokeStyle = '#fff'; ctx.shadowColor = 'transparent';
+      ctx.save(); ctx.lineWidth = Math.max(2, size * 0.03); ctx.strokeStyle = INK; ctx.shadowColor = 'transparent';
       ctx.globalAlpha *= cl(p * 4); ctx.strokeText(text, 0, 0); ctx.restore();
       const lvl = half - eOut(p) * half * 2.2;           // mặt nước dâng từ dưới lên
       ctx.save(); ctx.beginPath(); ctx.moveTo(-L.total, half * 1.5);
@@ -478,7 +538,7 @@ function drawLine(ctx, anim, text, size, p, t, W) {
     case 'interlock': each((l, i) => { const q = eOut(stag(i, n, p, .3)); ctx.translate(0, (i % 2 ? 1 : -1) * (1 - q) * size * 1.6); ctx.globalAlpha *= cl(q * 2); put(l); }); break;
     case 'outline': {
       const B = glyphBox(ctx, text, size * 0.3, size * 0.25), per = 2 * (B.w + B.h), d = eOut(p / 0.65) * per;
-      ctx.save(); ctx.shadowColor = 'transparent'; ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(3, size * 0.05);
+      ctx.save(); ctx.shadowColor = 'transparent'; ctx.strokeStyle = INK; ctx.lineWidth = Math.max(3, size * 0.05);
       ctx.setLineDash([d, per]); ctx.strokeRect(B.x, B.y, B.w, B.h); ctx.restore();
       ctx.globalAlpha *= cl((p - .3) / .5); ctx.fillText(text, 0, 0); break;
     }
@@ -488,11 +548,11 @@ function drawLine(ctx, anim, text, size, p, t, W) {
     }
     case 'radiate': {
       for (let k = 3; k >= 1; k--) { const s = 1 + (eOut(p) * 0.25 + k * 0.12) * (1 - p * 0.6);
-        ctx.save(); ctx.scale(s, s); ctx.globalAlpha *= (1 - p) * 0.5 / k + (p >= 1 ? 0 : 0); ctx.lineWidth = Math.max(1.5, size * 0.02); ctx.strokeStyle = '#fff'; ctx.shadowColor = 'transparent'; ctx.strokeText(text, 0, 0); ctx.restore(); }
+        ctx.save(); ctx.scale(s, s); ctx.globalAlpha *= (1 - p) * 0.5 / k + (p >= 1 ? 0 : 0); ctx.lineWidth = Math.max(1.5, size * 0.02); ctx.strokeStyle = INK; ctx.shadowColor = 'transparent'; ctx.strokeText(text, 0, 0); ctx.restore(); }
       const s = 0.85 + 0.15 * eBack(p); ctx.scale(s, s); ctx.globalAlpha *= cl(p * 2); ctx.fillText(text, 0, 0); break;
     }
     case 'repeat': {
-      ctx.save(); ctx.shadowColor = 'transparent'; ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = Math.max(1.5, size * 0.02);
+      ctx.save(); ctx.shadowColor = 'transparent'; ctx.strokeStyle = rgba(INK, .45); ctx.lineWidth = Math.max(1.5, size * 0.02);
       ctx.globalAlpha *= cl(p * 1.5); const rowH = size * 1.05, row = text + '   ' + text + '   ' + text + '   ' + text;
       const rw = ctx.measureText(text + '   ').width;
       for (let r = -3; r <= 3; r++) { if (r === 0) continue; const dir = r % 2 ? 1 : -1; const off = ((t * size * 0.8 * dir) % rw + rw) % rw;
@@ -532,25 +592,26 @@ function drawTitle(ctx, W, H, c, local, opts) {
   const main = (c.main || '').normalize('NFC'), sub = (c.sub || '').normalize('NFC');
   const T = Math.min(0.8, c.len * 0.6), p = cl(local / T);
   ctx.save();
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
-  ctx.shadowColor = 'rgba(0,0,0,.55)';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const sh = { type: opts.shadow || 'soft', color: opts.shadowColor || '#000000', strength: opts.shadowStrength || 1 };
   const max = W * 0.86;
   if (main) {
     ctx.font = fontCss(fM, mainSize); const w = ctx.measureText(main).width;
     if (w > max) { mainSize *= max / w; ctx.font = fontCss(fM, mainSize); }
-    ctx.shadowBlur = mainSize * 0.25; ctx.shadowOffsetY = mainSize * 0.04;
+    INK = opts.color || '#ffffff'; ctx.fillStyle = INK; applyShadow(ctx, mainSize, sh);
     ctx.save(); ctx.translate(W / 2, cy + (sub ? -subSize * 0.75 : 0));
     drawLine(ctx, c.anim, main, mainSize, p, local, W); ctx.restore();
   }
   if (sub) {
     ctx.font = fontCss(fS, subSize); const w = ctx.measureText(sub).width;
     if (w > max) { subSize *= max / w; ctx.font = fontCss(fS, subSize); }
-    ctx.shadowBlur = subSize * 0.25; ctx.shadowOffsetY = subSize * 0.04;
+    INK = opts.subColor || '#ffffff'; ctx.fillStyle = INK; applyShadow(ctx, subSize, sh);
     const ps = main ? cl((local - T * 0.45) / (T * 0.6)) : p, e = eOut(ps);
     ctx.globalAlpha = e;
     ctx.translate(W / 2, cy + (main ? mainSize * 0.5 + subSize * 0.35 : 0) + (1 - e) * subSize * 0.8);
     ctx.fillText(sub, 0, 0);
   }
+  delete ctx.fillText;
   ctx.restore();
 }
 
@@ -602,7 +663,8 @@ function drawClip(ctx, W, H, c, local) {
   if (c.title && (c.main || c.sub)) drawTitle(ctx, W, H, c, local);
 }
 function drawTitle(ctx, W, H, c, local) {
-  drawTitleFx_(ctx, W, H, c, local, { size: num($('vSize').value, 1), pos: $('vPos').value, mainFont: $('vFontMain').value, subFont: $('vFontSub').value });
+  drawTitleFx_(ctx, W, H, c, local, { size: num($('vSize').value, 1), pos: $('vPos').value, mainFont: $('vFontMain').value, subFont: $('vFontSub').value,
+    color: $('vColor').value, subColor: $('vSubColor').value, shadow: $('vShadow').value, shadowColor: $('vShColor').value, shadowStrength: num($('vShStr').value, 1) });
 }
 // hiệu ứng của đoạn: riêng đoạn > chung; "random" = mỗi đoạn một kiểu khác nhau
 function animOf(c) {
@@ -905,6 +967,38 @@ $('vApplyAll').onclick = () => {
 };
 ['vMain', 'vSub'].forEach(id => $(id).addEventListener('input', () => { renderList(); refresh(); }));
 ['vPos', 'vSize', 'vRatio'].forEach(id => $(id).addEventListener('input', refresh));
+/* ---- màu chữ & bóng ---- */
+const TEXT_SW = [['#ffffff', 'Trắng'], ['#f5ebdd', 'Kem'], ['#111111', 'Đen'], ['#d9c2a7', 'Be / nude'], ['#e8c27a', 'Vàng gold'], ['#e63946', 'Đỏ tươi'],
+  ['#7a1f2b', 'Đỏ đô'], ['#1b2445', 'Xanh navy'], ['#6b7a4b', 'Xanh rêu'], ['#f7c6d0', 'Hồng pastel'], ['#d7ff3c', 'Xanh neon'], ['#e86a2c', 'Cam cháy']];
+const SHADOW_SW = [['#000000', 'Đen'], ['#ffffff', 'Trắng'], ['#3b2a1e', 'Nâu'], ['#5a0f16', 'Đỏ sẫm'], ['#1b2445', 'Navy'], ['#9cff00', 'Neon xanh'], ['#ff6f91', 'Hồng'], ['#e8c27a', 'Gold']];
+const STYLE_PRESETS = [
+  ['Trắng cổ điển', '#ffffff', '#ffffff', 'soft', '#000000', 1, '0 2px 6px rgba(0,0,0,.6)'],
+  ['Viền đen street', '#ffffff', '#ffffff', 'stroke', '#000000', 1, '-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000'],
+  ['Kem đổ cứng', '#f5ebdd', '#f5ebdd', 'hard', '#000000', 1, '2px 2px 0 #000'],
+  ['Vàng sang trọng', '#e8c27a', '#ffffff', 'strong', '#2b1a0e', 1, '0 3px 8px #2b1a0e'],
+  ['Đen tối giản', '#111111', '#111111', 'glow', '#ffffff', 0.7, '0 0 6px rgba(255,255,255,.9)'],
+  ['Neon chanh', '#d7ff3c', '#ffffff', 'neon', '#9cff00', 0.8, '0 0 4px #9cff00,0 0 10px #9cff00'],
+  ['Đỏ nổi 3D', '#e63946', '#ffffff', 'extrude', '#5a0f16', 1, '1px 1px 0 #5a0f16,2px 2px 0 #5a0f16,3px 3px 0 #5a0f16'],
+  ['Hồng pastel', '#f7c6d0', '#ffffff', 'glow', '#ff6f91', 0.9, '0 0 7px #ff6f91'],
+  ['Be ấm áp', '#d9c2a7', '#fff6ea', 'soft', '#3b2a1e', 1.3, '0 2px 6px #3b2a1e'],
+  ['Trắng nổi 3D', '#ffffff', '#ffffff', 'extrude', '#111111', 1, '1px 1px 0 #111,2px 2px 0 #111,3px 3px 0 #111'],
+];
+$('vShadow').innerHTML = SHADOWS.map(([v, t]) => `<option value="${v}" ${v === 'soft' ? 'selected' : ''}>${t}</option>`).join('');
+const markPreset = () => document.querySelectorAll('#vPresets button').forEach((b, i) => { const p = STYLE_PRESETS[i];
+  b.classList.toggle('on', $('vColor').value === p[1] && $('vSubColor').value === p[2] && $('vShadow').value === p[3] && $('vShColor').value === p[4]); });
+const styleChanged = () => { markPreset(); refresh(); const i = Math.max(0, clips.findIndex(c => c.title)); if (clips.length && !playing) previewAt(clipStart(i) + Math.min(1.2, clips[i].len * 0.9)); };
+STYLE_PRESETS.forEach(([name, c1, c2, shd, shc, str, css]) => {
+  const b = document.createElement('button'); b.type = 'button'; b.title = name;
+  b.innerHTML = `<b style="color:${c1};text-shadow:${css}">MY BRAND</b><span>${name}</span>`;
+  b.onclick = () => { $('vColor').value = c1; $('vSubColor').value = c2; $('vShadow').value = shd; $('vShColor').value = shc; $('vShStr').value = str; styleChanged(); };
+  $('vPresets').appendChild(b);
+});
+document.querySelectorAll('#tab-video .sw').forEach(box => (box.dataset.set === 'shadow' ? SHADOW_SW : TEXT_SW).forEach(([c, name]) => {
+  const b = document.createElement('button'); b.type = 'button'; b.title = name; b.style.background = c;
+  b.onclick = () => { $(box.dataset.for).value = c; styleChanged(); }; box.appendChild(b);
+}));
+['vColor', 'vSubColor', 'vShadow', 'vShColor', 'vShStr'].forEach(id => $(id).addEventListener('input', styleChanged));
+markPreset();
 document.querySelectorAll('#tab-video .grp').forEach(d => d.addEventListener('toggle', () => {
   if (d.open) document.querySelectorAll('#tab-video .grp').forEach(o => { if (o !== d) o.open = false; });
 }));
