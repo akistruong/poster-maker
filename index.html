@@ -137,6 +137,9 @@
   .grp>summary:hover{color:#555}
   .grp>label:first-of-type{margin-top:6px}
   .grp{padding-bottom:4px}
+  .grp.sub{margin:8px 0 0 2px;padding:0 0 6px 12px;border-top:0;border-left:3px solid #ececf0}
+  .grp.sub[open]{border-left-color:#111}
+  .grp.sub>summary{font-size:13px;font-weight:600;padding:6px 0 2px;color:#333}
   .presets{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
   .presets button{background:#5d6066;border-radius:8px;padding:8px 6px 6px;display:flex;flex-direction:column;align-items:center;gap:3px;outline:2px solid transparent}
   .presets button.on{outline-color:#111}
@@ -165,7 +168,8 @@
     <button id="vApplyAll" class="ghost" style="margin-top:8px;font-size:12px;padding:6px 10px">Áp dụng độ dài + zoom cho tất cả đoạn</button>
     </details>
 
-    <details class="grp" open><summary>Tiêu đề</summary>
+    <details class="grp" open><summary>Chữ (Text)</summary>
+    <details class="grp sub" open><summary>Nội dung tiêu đề</summary>
     <label for="vMain">Tiêu đề – dòng chính</label>
     <input id="vMain" type="text" value="MY BRAND" placeholder="VD: SHABILLER">
     <label for="vSub">Tiêu đề – dòng phụ</label>
@@ -177,7 +181,7 @@
     <input id="vSize" type="range" min="0.6" max="1.6" step="0.05" value="1">
     </details>
 
-    <details class="grp"><summary>Hiệu ứng chữ &amp; font</summary>
+    <details class="grp sub"><summary>Hiệu ứng chữ &amp; font</summary>
     <label for="vAnim">Hiệu ứng chữ (21 kiểu)</label>
     <select id="vAnim"></select>
     <button id="vDemo" class="ghost" style="margin-top:8px;font-size:12px;padding:6px 10px">▶ Xem thử hiệu ứng chữ</button>
@@ -188,7 +192,7 @@
     <div class="hint">Các font đều có đủ dấu tiếng Việt.</div>
     </details>
 
-    <details class="grp"><summary>Màu chữ &amp; bóng</summary>
+    <details class="grp sub"><summary>Màu chữ &amp; bóng</summary>
     <label>Phối sẵn (gợi ý)</label>
     <div id="vPresets" class="presets"></div>
     <label for="vColor">Màu dòng chính</label>
@@ -201,6 +205,7 @@
     <div class="row"><input id="vShColor" type="color" value="#000000"><div class="sw" data-for="vShColor" data-set="shadow"></div></div>
     <label for="vShStr">Độ đậm bóng</label>
     <input id="vShStr" type="range" min="0.3" max="2" step="0.1" value="1">
+    </details>
     </details>
 
     <details class="grp"><summary>Âm thanh</summary>
@@ -1000,7 +1005,8 @@ document.querySelectorAll('#tab-video .sw').forEach(box => (box.dataset.set === 
 ['vColor', 'vSubColor', 'vShadow', 'vShColor', 'vShStr'].forEach(id => $(id).addEventListener('input', styleChanged));
 markPreset();
 document.querySelectorAll('#tab-video .grp').forEach(d => d.addEventListener('toggle', () => {
-  if (d.open) document.querySelectorAll('#tab-video .grp').forEach(o => { if (o !== d) o.open = false; });
+  // chỉ đóng các nhóm cùng cấp (nhóm lớn đóng nhóm lớn, nhóm nhỏ đóng nhóm nhỏ)
+  if (d.open) [...d.parentElement.children].forEach(o => { if (o !== d && o.classList.contains('grp')) o.open = false; });
 }));
 $('vAnim').innerHTML = animOptions('fade') + '<optgroup label="Tự động"><option value="random">Ngẫu nhiên – mỗi đoạn một kiểu</option></optgroup>';
 $('vFontMain').innerHTML = FONTS.map(f => `<option value="${f.id}">${f.label}</option>`).join('');
