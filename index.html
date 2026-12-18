@@ -129,6 +129,14 @@
   .bar{height:8px;background:#eee;border-radius:4px;overflow:hidden;margin-top:10px;display:none}
   .bar div{height:100%;width:0;background:#111;transition:width .2s}
   .vwrap input[type=range]{width:100%}
+  .grp{border-top:1px solid #ececf0;margin-top:12px}
+  .grp>summary{list-style:none;cursor:pointer;font-weight:700;font-size:14px;padding:12px 0 4px;display:flex;justify-content:space-between;align-items:center;user-select:none}
+  .grp>summary::-webkit-details-marker{display:none}
+  .grp>summary::after{content:'▾';color:#999;font-size:12px;transition:transform .15s}
+  .grp[open]>summary::after{transform:rotate(180deg)}
+  .grp>summary:hover{color:#555}
+  .grp>label:first-of-type{margin-top:6px}
+  .grp{padding-bottom:4px}
   @media (max-width:1100px){.vwrap{grid-template-columns:1fr}.vwrap .panel{position:static}}
 </style>
 <div class="vwrap">
@@ -136,6 +144,7 @@
     <div class="drop" id="vDrop">Bấm hoặc kéo thả các video ngắn vào đây<br><span class="hint">MP4 / MOV / WEBM, chọn nhiều file một lúc</span></div>
     <input id="vFiles" type="file" accept="video/*" multiple hidden>
 
+    <details class="grp"><summary>Đoạn video &amp; zoom</summary>
     <label for="vLen">Độ dài mỗi đoạn (giây)</label>
     <input id="vLen" type="text" value="1.5">
     <label for="vZoom">Mức zoom-in mỗi đoạn</label>
@@ -147,7 +156,9 @@
       <option value="1.5">Rất mạnh (150%)</option>
     </select>
     <button id="vApplyAll" class="ghost" style="margin-top:8px;font-size:12px;padding:6px 10px">Áp dụng độ dài + zoom cho tất cả đoạn</button>
+    </details>
 
+    <details class="grp" open><summary>Tiêu đề</summary>
     <label for="vMain">Tiêu đề – dòng chính</label>
     <input id="vMain" type="text" value="MY BRAND" placeholder="VD: SHABILLER">
     <label for="vSub">Tiêu đề – dòng phụ</label>
@@ -157,6 +168,9 @@
     <select id="vPos"><option value="mid">Giữa</option><option value="top">Trên</option><option value="bot">Dưới</option></select>
     <label for="vSize">Cỡ chữ tiêu đề</label>
     <input id="vSize" type="range" min="0.6" max="1.6" step="0.05" value="1">
+    </details>
+
+    <details class="grp"><summary>Hiệu ứng chữ &amp; font</summary>
     <label for="vAnim">Hiệu ứng chữ (21 kiểu)</label>
     <select id="vAnim"></select>
     <button id="vDemo" class="ghost" style="margin-top:8px;font-size:12px;padding:6px 10px">▶ Xem thử hiệu ứng chữ</button>
@@ -165,13 +179,17 @@
     <label for="vFontSub">Font dòng phụ</label>
     <select id="vFontSub"></select>
     <div class="hint">Các font đều có đủ dấu tiếng Việt.</div>
+    </details>
 
+    <details class="grp"><summary>Âm thanh</summary>
     <label for="vMusic">Nhạc nền (không bắt buộc)</label>
     <input id="vMusic" type="file" accept="audio/*,video/*">
     <div class="row" style="margin-top:6px"><span class="hint" style="margin:0;width:90px">Âm lượng nhạc</span><input id="vMusicVol" type="range" min="0" max="1" step="0.05" value="0.9"></div>
     <label class="check"><input id="vKeep" type="checkbox"> Giữ âm thanh gốc của các đoạn</label>
     <div class="row" style="margin-top:6px"><span class="hint" style="margin:0;width:90px">Âm lượng gốc</span><input id="vKeepVol" type="range" min="0" max="1" step="0.05" value="0.8"></div>
+    </details>
 
+    <details class="grp"><summary>Khổ video</summary>
     <label for="vRatio">Khổ video</label>
     <select id="vRatio">
       <option value="1080x1920">9:16 – 1080×1920 (TikTok/Reels)</option>
@@ -179,6 +197,7 @@
       <option value="1080x1350">4:5 – 1080×1350</option>
       <option value="1080x1080">1:1 – 1080×1080</option>
     </select>
+    </details>
 
     <button id="vExport" class="primary" disabled>Xuất video MP4</button>
     <div class="bar" id="vBar"><div></div></div>
@@ -404,6 +423,12 @@ const rnd = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; 
 const stag = (i, n, p, spread = 0.5) => cl((p - (n > 1 ? i / (n - 1) : 0) * spread) / (1 - spread));
 const GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&*';
 
+// khung ôm sát nét chữ thật (để chữ nằm chính giữa khung, cả ngang lẫn dọc)
+function glyphBox(ctx, text, padX, padY) {
+  const m = ctx.measureText(text), l = m.actualBoundingBoxLeft, r = m.actualBoundingBoxRight;
+  const a = m.actualBoundingBoxAscent, d = m.actualBoundingBoxDescent;
+  return { x: -l - padX, y: -a - padY, w: l + r + padX * 2, h: a + d + padY * 2 };
+}
 // lays letters out centred on x=0 using current ctx.font
 function lay(ctx, text) {
   const chars = [...text]; const ws = chars.map(ch => ctx.measureText(ch).width);
@@ -420,10 +445,10 @@ function drawLine(ctx, anim, text, size, p, t, W) {
     case 'accordion': each((l, i) => { const e = eOut(stag(i, n, p)); if (e <= 0) return; ctx.translate(l.cx, 0); ctx.scale(e, 1); ctx.fillText(l.ch, 0, 0); }); break;
     case 'bounce': each((l, i) => { const q = stag(i, n, p, .55); if (q <= 0) return; ctx.translate(0, -(1 - eBounce(q)) * size * 1.4); put(l); }); break;
     case 'boxed': {
-      const pad = size * 0.28, bw = L.total + pad * 2, bh = size * 1.15, g = eOut(p / 0.55);
+      const B = glyphBox(ctx, text, size * 0.25, size * 0.2), g = eOut(p / 0.55);
       ctx.save(); ctx.shadowColor = 'transparent'; ctx.fillStyle = '#fff';
-      ctx.translate(0, 0); ctx.rotate(-0.05 * (1 - eOut(p)));
-      ctx.fillRect(-bw / 2, -bh / 2, bw * g, bh);
+      ctx.rotate(-0.05 * (1 - eOut(p)));
+      ctx.fillRect(B.x, B.y, B.w * g, B.h);
       ctx.fillStyle = '#111'; ctx.globalAlpha = cl((p - .35) / .4); ctx.fillText(text, 0, 0); ctx.restore(); break;
     }
     case 'clock': each((l, i) => { const q = eBack(stag(i, n, p)); if (stag(i, n, p) <= 0) return; ctx.translate(l.cx, 0); ctx.rotate(-(1 - q) * Math.PI / 2); ctx.globalAlpha *= cl(stag(i, n, p) * 3); ctx.fillText(l.ch, 0, 0); }); break;
@@ -452,9 +477,9 @@ function drawLine(ctx, anim, text, size, p, t, W) {
     }
     case 'interlock': each((l, i) => { const q = eOut(stag(i, n, p, .3)); ctx.translate(0, (i % 2 ? 1 : -1) * (1 - q) * size * 1.6); ctx.globalAlpha *= cl(q * 2); put(l); }); break;
     case 'outline': {
-      const pad = size * 0.3, bw = L.total + pad * 2, bh = size * 1.2, per = 2 * (bw + bh), d = eOut(p / 0.65) * per;
+      const B = glyphBox(ctx, text, size * 0.3, size * 0.25), per = 2 * (B.w + B.h), d = eOut(p / 0.65) * per;
       ctx.save(); ctx.shadowColor = 'transparent'; ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(3, size * 0.05);
-      ctx.setLineDash([d, per]); ctx.strokeRect(-bw / 2, -bh / 2, bw, bh); ctx.restore();
+      ctx.setLineDash([d, per]); ctx.strokeRect(B.x, B.y, B.w, B.h); ctx.restore();
       ctx.globalAlpha *= cl((p - .3) / .5); ctx.fillText(text, 0, 0); break;
     }
     case 'peakup': {
@@ -488,10 +513,10 @@ function drawLine(ctx, anim, text, size, p, t, W) {
     }
     case 'springy': each((l, i) => { const q = stag(i, n, p, .5); if (q <= 0) return; const s = eElastic(q); ctx.translate(l.cx, 0); ctx.scale(s, s); ctx.fillText(l.ch, 0, 0); }); break;
     case 'uncover': {
-      const bw = L.total + size * 0.4, bh = size * 1.15, x0 = -bw / 2;
-      if (p < 0.5) { const g = eOut(p / 0.5); ctx.save(); ctx.shadowColor = 'transparent'; ctx.fillRect(x0, -bh / 2, bw * g, bh); ctx.restore(); }
+      const B = glyphBox(ctx, text, size * 0.15, size * 0.12);
+      if (p < 0.5) { const g = eOut(p / 0.5); ctx.save(); ctx.shadowColor = 'transparent'; ctx.fillRect(B.x, B.y, B.w * g, B.h); ctx.restore(); }
       else { const g = eOut((p - 0.5) / 0.5); ctx.fillText(text, 0, 0);
-        if (g < 1) { ctx.save(); ctx.shadowColor = 'transparent'; ctx.fillRect(x0 + bw * g, -bh / 2, bw * (1 - g), bh); ctx.restore(); } }
+        if (g < 1) { ctx.save(); ctx.shadowColor = 'transparent'; ctx.fillRect(B.x + B.w * g, B.y, B.w * (1 - g), B.h); ctx.restore(); } }
       break;
     }
     default: { const a = eOut(p); ctx.globalAlpha *= a; const s = 1.12 - 0.12 * a; ctx.scale(s, s); ctx.fillText(text, 0, 0); }
@@ -880,6 +905,9 @@ $('vApplyAll').onclick = () => {
 };
 ['vMain', 'vSub'].forEach(id => $(id).addEventListener('input', () => { renderList(); refresh(); }));
 ['vPos', 'vSize', 'vRatio'].forEach(id => $(id).addEventListener('input', refresh));
+document.querySelectorAll('#tab-video .grp').forEach(d => d.addEventListener('toggle', () => {
+  if (d.open) document.querySelectorAll('#tab-video .grp').forEach(o => { if (o !== d) o.open = false; });
+}));
 $('vAnim').innerHTML = animOptions('fade') + '<optgroup label="Tự động"><option value="random">Ngẫu nhiên – mỗi đoạn một kiểu</option></optgroup>';
 $('vFontMain').innerHTML = FONTS.map(f => `<option value="${f.id}">${f.label}</option>`).join('');
 $('vFontSub').innerHTML = FONTS.map(f => `<option value="${f.id}" ${f.id === 'poppins' ? 'selected' : ''}>${f.label}</option>`).join('');
