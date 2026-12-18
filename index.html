@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Poster Maker – Tạo poster áo</title>
+<title>Poster Maker – Tạo poster & video áo</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;800&display=swap&subset=vietnamese" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Poppins:wght@400;600;800&display=swap&subset=vietnamese" rel="stylesheet">
 <style>
   *{box-sizing:border-box}
   body{margin:0;font-family:Poppins,system-ui,sans-serif;background:#f2f2f4;color:#1a1a1a}
@@ -29,15 +29,26 @@
   .ghost{background:#eee;color:#111}
   .card{background:#fff;border-radius:12px;padding:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
   .card canvas{width:100%;height:auto;display:block;border-radius:6px;background:#111}
+  .tabs{display:flex;gap:4px;margin-top:14px}
+  .tab{background:transparent;color:#aaa;border-radius:8px 8px 0 0;padding:10px 18px;font-size:14px}
+  .tab.on{background:#f2f2f4;color:#111}
+  .tab:hover:not(.on){color:#fff}
+  header{padding-bottom:0}
+  section[hidden]{display:none}
   @media (max-width:800px){.wrap{grid-template-columns:1fr}.panel{position:static}}
 </style>
 </head>
 <body>
 <header>
   <h1>Poster Maker</h1>
-  <p>Nhập loại áo, thương hiệu và ảnh sản phẩm (tự xóa nền) → bấm tải poster PNG.</p>
+  <p id="tabHint">Nhập loại áo, thương hiệu và ảnh sản phẩm (tự xóa nền) → bấm tải poster PNG.</p>
+  <nav class="tabs">
+    <button class="tab on" data-tab="poster">Tạo poster</button>
+    <button class="tab" data-tab="video">Tạo video</button>
+  </nav>
 </header>
 
+<section id="tab-poster">
 <div class="wrap">
   <div class="panel">
     <label for="type">Loại áo</label>
@@ -89,6 +100,99 @@
 
   <div class="card"><canvas id="cv"></canvas></div>
 </div>
+</section>
+
+<section id="tab-video" hidden>
+<style>
+  .vwrap{display:grid;grid-template-columns:300px minmax(0,1fr) 340px;gap:20px;padding:24px 28px;align-items:start}
+  .vwrap .panel{position:sticky;top:16px}
+  .drop{border:2px dashed #c9c9d1;border-radius:10px;padding:16px;text-align:center;font-size:13px;color:#666;cursor:pointer;background:#fafafb}
+  .drop.over{border-color:#111;background:#f0f0f3}
+  .clips{display:flex;flex-direction:column;gap:10px}
+  .clip{background:#fff;border-radius:12px;padding:10px;box-shadow:0 1px 3px rgba(0,0,0,.08);display:grid;grid-template-columns:auto 72px 1fr auto;gap:12px;align-items:start}
+  .clip.cur{outline:2px solid #111}
+  .clip .num{font-weight:800;font-size:18px;width:22px;text-align:center;color:#999;padding-top:4px}
+  .clip canvas{width:72px;height:128px;border-radius:6px;background:#222;cursor:crosshair;display:block}
+  .clip .name{font-size:12px;font-weight:600;word-break:break-all;margin-bottom:6px}
+  .clip .grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px 8px}
+  .clip label{margin:0 0 2px;font-size:11px;font-weight:600;color:#666}
+  .clip input[type=number],.clip select,.clip input[type=text]{width:100%;padding:6px 8px;border:1px solid #d6d6db;border-radius:6px;font:inherit;font-size:13px}
+  .clip .titlebox{margin-top:6px}
+  .clip .titlebox .grid2{margin-top:6px}
+  .clip .acts{display:flex;flex-direction:column;gap:4px}
+  .clip .acts button{padding:4px 8px;font-size:13px;background:#eee}
+  .empty{background:#fff;border-radius:12px;padding:40px;text-align:center;color:#888;font-size:14px}
+  .player canvas{width:100%;aspect-ratio:9/16;height:auto;background:#000;border-radius:8px;display:block}
+  .ptools{display:flex;gap:8px;align-items:center;margin-top:10px}
+  .ptools input[type=range]{flex:1}
+  .ptools span{font-size:12px;color:#666;min-width:78px;text-align:right}
+  .bar{height:8px;background:#eee;border-radius:4px;overflow:hidden;margin-top:10px;display:none}
+  .bar div{height:100%;width:0;background:#111;transition:width .2s}
+  .vwrap input[type=range]{width:100%}
+  @media (max-width:1100px){.vwrap{grid-template-columns:1fr}.vwrap .panel{position:static}}
+</style>
+<div class="vwrap">
+  <div class="panel">
+    <div class="drop" id="vDrop">Bấm hoặc kéo thả các video ngắn vào đây<br><span class="hint">MP4 / MOV / WEBM, chọn nhiều file một lúc</span></div>
+    <input id="vFiles" type="file" accept="video/*" multiple hidden>
+
+    <label for="vLen">Độ dài mỗi đoạn (giây)</label>
+    <input id="vLen" type="text" value="1.5">
+    <label for="vZoom">Mức zoom-in mỗi đoạn</label>
+    <select id="vZoom">
+      <option value="1">Không zoom</option>
+      <option value="1.1">Nhẹ (110%)</option>
+      <option value="1.2" selected>Vừa (120%)</option>
+      <option value="1.35">Mạnh (135%)</option>
+      <option value="1.5">Rất mạnh (150%)</option>
+    </select>
+    <button id="vApplyAll" class="ghost" style="margin-top:8px;font-size:12px;padding:6px 10px">Áp dụng độ dài + zoom cho tất cả đoạn</button>
+
+    <label for="vMain">Tiêu đề – dòng chính</label>
+    <input id="vMain" type="text" value="MY BRAND" placeholder="VD: SHABILLER">
+    <label for="vSub">Tiêu đề – dòng phụ</label>
+    <input id="vSub" type="text" value="" placeholder="VD: /*Áo len nam*/">
+    <div class="hint">Đoạn nào tick "Tiêu đề" sẽ hiện chữ này (sửa riêng được ở từng đoạn).</div>
+    <label for="vPos">Vị trí tiêu đề</label>
+    <select id="vPos"><option value="mid">Giữa</option><option value="top">Trên</option><option value="bot">Dưới</option></select>
+    <label for="vSize">Cỡ chữ tiêu đề</label>
+    <input id="vSize" type="range" min="0.6" max="1.6" step="0.05" value="1">
+
+    <label for="vMusic">Nhạc nền (không bắt buộc)</label>
+    <input id="vMusic" type="file" accept="audio/*,video/*">
+    <div class="row" style="margin-top:6px"><span class="hint" style="margin:0;width:90px">Âm lượng nhạc</span><input id="vMusicVol" type="range" min="0" max="1" step="0.05" value="0.9"></div>
+    <label class="check"><input id="vKeep" type="checkbox"> Giữ âm thanh gốc của các đoạn</label>
+    <div class="row" style="margin-top:6px"><span class="hint" style="margin:0;width:90px">Âm lượng gốc</span><input id="vKeepVol" type="range" min="0" max="1" step="0.05" value="0.8"></div>
+
+    <label for="vRatio">Khổ video</label>
+    <select id="vRatio">
+      <option value="1080x1920">9:16 – 1080×1920 (TikTok/Reels)</option>
+      <option value="720x1280">9:16 – 720×1280 (xuất nhanh hơn)</option>
+      <option value="1080x1350">4:5 – 1080×1350</option>
+      <option value="1080x1080">1:1 – 1080×1080</option>
+    </select>
+
+    <button id="vExport" class="primary" disabled>Xuất video MP4</button>
+    <div class="bar" id="vBar"><div></div></div>
+    <div id="vStatus" class="hint"></div>
+  </div>
+
+  <div>
+    <div id="vEmpty" class="empty">Chưa có đoạn video nào. Thêm video ở cột bên trái.</div>
+    <div class="clips" id="vClips"></div>
+    <div class="hint" style="margin-top:8px">Bấm vào hình nhỏ của mỗi đoạn để chọn điểm zoom vào (dấu +).</div>
+  </div>
+
+  <div class="card player">
+    <canvas id="vCanvas"></canvas>
+    <div class="ptools">
+      <button id="vPlay" class="ghost" style="padding:6px 14px">▶ Phát</button>
+      <input id="vSeek" type="range" min="0" max="0" step="0.01" value="0">
+      <span id="vTime">0:00 / 0:00</span>
+    </div>
+  </div>
+</div>
+</section>
 
 <script>
 const $=id=>document.getElementById(id);
@@ -235,6 +339,19 @@ $('dl').onclick=()=>$('cv').toBlob(b=>{const a=document.createElement('a');a.hre
 Promise.all(['800 100px Poppins','600 20px Poppins'].map(f=>document.fonts.load(f).catch(()=>{}))).finally(render);
 render();
 </script>
+<script>
+const TAB_HINT={poster:'Nhập loại áo, thương hiệu và ảnh sản phẩm (tự xóa nền) → bấm tải poster PNG.',
+  video:'Thả các đoạn video ngắn → chọn đoạn nào có tiêu đề → xem thử → xuất MP4 (tự zoom mượt từng đoạn).'};
+function showTab(name){
+  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===name));
+  document.querySelectorAll('section[id^=tab-]').forEach(s=>s.hidden=s.id!=='tab-'+name);
+  document.getElementById('tabHint').textContent=TAB_HINT[name];
+  if(location.hash!=='#'+name) history.replaceState(null,'','#'+name);
+}
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+showTab(location.hash==='#video'?'video':'poster');
+</script>
+<script type="module" src="video.js"></script>
 <footer style="padding:0 28px 24px;font-size:12px;color:#888">Xóa nền bằng <a href="https://github.com/imgly/background-removal-js" style="color:#888">@imgly/background-removal</a> (AGPL-3.0). Mã nguồn trang: <a href="https://github.com/akistruong/poster-maker" style="color:#888">github.com/akistruong/poster-maker</a></footer>
 </body>
 </html>
