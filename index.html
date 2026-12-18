@@ -658,9 +658,93 @@ function seekEl(el, t) {
   });
 }
 
+/* ---------------- giải mã dự phòng (WebCodecs) ----------------
+   Một số video (thường là iPhone HEVC/HDR trên Windows) được trình duyệt phát qua bộ giải mã riêng của hệ điều hành
+   và bị "khóa" (tainted) → không thể đọc khung hình để xuất. Với các video đó, tự tách & giải mã bằng mp4box + VideoDecoder. */
+let mp4boxLib = null;
+class DecodedClip {
+  static async create(file) {
+    if (!('VideoDecoder' in window)) throw new Error('Trình duyệt chưa hỗ trợ VideoDecoder');
+    if (!mp4boxLib) mp4boxLib = await import('https://cdn.jsdelivr.net/npm/mp4box@0.5.4/+esm');
+    const { createFile, DataStream } = mp4boxLib;
+    const buf = await file.arrayBuffer(); buf.fileStart = 0;
+    const mp4 = createFile(); const samples = []; let info = null;
+    await new Promise((res, rej) => {
+      mp4.onError = e => rej(new Error('Không tách được video: ' + e));
+      mp4.onReady = i => {
+        info = i; const tr = i.videoTracks[0]; if (!tr) return rej(new Error('File không có hình'));
+        mp4.setExtractionOptions(tr.id, null, { nbSamples: Infinity }); mp4.start();
+      };
+      mp4.onSamples = (id, user, ss) => { samples.push(...ss); };
+      mp4.appendBuffer(buf); mp4.flush(); setTimeout(res, 0);
+    });
+    if (!info || !samples.length) throw new Error('Không đọc được khung hình trong file');
+    const tr = info.videoTracks[0], trak = mp4.getTrackById(tr.id);
+    const entry = trak.mdia.minf.stbl.stsd.entries[0];
+    const box = entry.avcC || entry.hvcC || entry.vpcC || entry.av1C;
+    let description;
+    if (box) { const st = new DataStream(undefined, 0, DataStream.BIG_ENDIAN); box.write(st); description = new Uint8Array(st.buffer, 8); }
+    const cands = [tr.codec];
+    if (entry.hvcC) cands.push('hvc1.2.4.L153.B0', 'hvc1.1.6.L153.B0', 'hvc1.1.6.L123.B0', 'hev1.1.6.L153.B0');
+    if (entry.avcC) cands.push('avc1.640033', 'avc1.4d0033', 'avc1.42e033');
+    let config = null;
+    for (const codec of cands) {
+      const cfg = { codec, codedWidth: tr.video.width, codedHeight: tr.video.height, description };
+      try { if ((await VideoDecoder.isConfigSupported(cfg)).supported) { config = cfg; break; } } catch (e) {}
+    }
+    if (!config) throw new Error(`máy không giải mã được định dạng ${tr.codec}`);
+    const m = tr.matrix || [65536, 0, 0, 0, 65536, 0, 0, 0, 1 << 30];
+    const rot = ((Math.round(Math.atan2(m[1], m[0]) * 180 / Math.PI) % 360) + 360) % 360;   // xoay như trong file (iPhone dọc)
+    return new DecodedClip(samples, config, rot);
+  }
+  constructor(samples, config, rot) {
+    this.samples = samples; this.config = config; this.rot = rot;
+    const t0 = Math.min(...samples.map(s => s.cts));
+    this.ts = samples.map(s => (s.cts - t0) / s.timescale * 1e6);
+    this.dec = null; this.frames = []; this.idx = 0; this.ended = false; this.err = null;
+    this.out = document.createElement('canvas');
+  }
+  begin(t) {            // bắt đầu giải mã từ keyframe gần nhất trước thời điểm t (giây)
+    this.close();
+    const us = t * 1e6; let k = 0;
+    for (let i = 0; i < this.samples.length; i++) if (this.samples[i].is_sync && this.ts[i] <= us) k = i;
+    this.idx = k; this.ended = false; this.frames = [];
+    this.dec = new VideoDecoder({ output: f => this.frames.push(f), error: e => this.err = e });
+    this.dec.configure(this.config);
+  }
+  async frameAt(t) {    // trả về canvas chứa khung hình tại t (giây), gọi với t tăng dần
+    const us = t * 1e6;
+    for (;;) {
+      if (this.err) throw this.err;
+      this.frames.sort((a, b) => a.timestamp - b.timestamp);
+      while (this.frames.length >= 2 && this.frames[1].timestamp <= us) this.frames.shift().close();
+      if (this.frames.length && (this.ended || this.frames.some(f => f.timestamp > us))) break;
+      if (this.idx < this.samples.length) {
+        const s = this.samples[this.idx];
+        this.dec.decode(new EncodedVideoChunk({ type: s.is_sync ? 'key' : 'delta', timestamp: this.ts[this.idx], duration: s.duration / s.timescale * 1e6, data: s.data }));
+        this.idx++;
+        while (this.dec.decodeQueueSize > 4) await new Promise(r => setTimeout(r, 1));
+      } else if (!this.ended) { await this.dec.flush(); this.ended = true; }
+      else break;
+    }
+    const f = this.frames[0]; if (!f) return null;
+    const w = f.displayWidth, h = f.displayHeight, side = this.rot === 90 || this.rot === 270;
+    const o = this.out; o.width = side ? h : w; o.height = side ? w : h;
+    const x = o.getContext('2d'); x.save(); x.translate(o.width / 2, o.height / 2); x.rotate(this.rot * Math.PI / 180);
+    x.drawImage(f, -w / 2, -h / 2, w, h); x.restore();
+    return o;
+  }
+  close() { this.frames.forEach(f => f.close()); this.frames = []; if (this.dec && this.dec.state !== 'closed') this.dec.close(); this.dec = null; }
+}
+// thử đọc 1 điểm ảnh: nếu trình duyệt chặn → video này bị "khóa"
+function isTainted(el) {
+  try { const t = document.createElement('canvas'); t.width = t.height = 2; const x = t.getContext('2d'); x.drawImage(el, 0, 0, 2, 2); x.getImageData(0, 0, 1, 1); return false; }
+  catch (e) { return e.name === 'SecurityError'; }
+}
+
 /* ---------------- drawing ---------------- */
-function drawClip(ctx, W, H, c, local) {
-  const el = c.el, vw = el.videoWidth || c.vw, vh = el.videoHeight || c.vh;
+function drawClip(ctx, W, H, c, local, img) {
+  const el = img || c.el, vw = img ? img.width : (el.videoWidth || c.vw), vh = img ? img.height : (el.videoHeight || c.vh);
   const p = c.len > 0 ? local / c.len : 0;
   const s = 1 + (c.zoom - 1) * ease(p);
   const base = Math.max(W / vw, H / vh);
@@ -972,12 +1056,24 @@ async function exportMp4() {
     const can = document.createElement('canvas'); can.width = W; can.height = H;
     const ctx = can.getContext('2d');
     const rc = clips.map(resolved);
+    // video bị trình duyệt khóa → giải mã riêng bằng WebCodecs
+    const decs = [];
+    for (const [i, c] of clips.entries()) {
+      if (!window.__forceDecode && !isTainted(c.el)) continue;   // __forceDecode: chỉ để kiểm thử
+      status(`Đoạn ${i + 1}: trình duyệt khóa khung hình → đang giải mã riêng…`);
+      try { decs[i] = await DecodedClip.create(c.file); }
+      catch (e) { throw new Error(`Đoạn ${i + 1} ("${c.file.name}") bị trình duyệt khóa và ${e.message}. Hãy đổi video sang H.264 (iPhone: Cài đặt → Camera → Định dạng → Tương thích nhất, tắt Video HDR) rồi thử lại.`); }
+    }
+    let curClip = -1;
     for (let f = 0; f < N; f++) {
       if (encErr) throw encErr;
       const t = f / FPS; const { i, local } = locate(t); const c = rc[i];
-      await seekEl(clips[i].el, Math.min(c.start + local, c.dur - 0.001));
+      const tt = Math.min(c.start + local, c.dur - 0.001);
+      let img = null;
+      if (decs[i]) { if (curClip !== i) { decs[i].begin(tt); curClip = i; } img = await decs[i].frameAt(tt); }
+      else { curClip = i; await seekEl(clips[i].el, tt); }
       ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-      drawClip(ctx, W, H, c, local);
+      drawClip(ctx, W, H, c, local, img);
       const frame = new VideoFrame(can, { timestamp: Math.round(f * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
       venc.encode(frame, { keyFrame: f % (FPS * 2) === 0 });
       frame.close();
@@ -985,6 +1081,7 @@ async function exportMp4() {
       if (f % 5 === 0) { progress(0.05 + 0.85 * f / N); status(`Đang dựng video… ${Math.round(f / N * 100)}%`); }
     }
     await venc.flush(); venc.close();
+    decs.forEach(d => d && d.close());
 
     if (acfg) {
       status('Đang mã hóa âm thanh…');
@@ -1091,11 +1188,11 @@ fontsReady().finally(refresh);
 refresh();
 
 // cho phép kiểm thử
-window.__video = { clips, addFiles, previewAt, exportMp4, totalDur };
+window.__video = { clips, addFiles, previewAt, exportMp4, totalDur, DecodedClip, isTainted };
 
 }
 })();
 </script>
-<footer style="padding:0 28px 24px;font-size:12px;color:#888">Xóa nền bằng <a href="https://github.com/imgly/background-removal-js" style="color:#888">@imgly/background-removal</a> (AGPL-3.0). Mã nguồn trang: <a href="https://github.com/akistruong/poster-maker" style="color:#888">github.com/akistruong/poster-maker</a></footer>
+<footer style="padding:0 28px 24px;font-size:12px;color:#888">Xóa nền bằng <a href="https://github.com/imgly/background-removal-js" style="color:#888">@imgly/background-removal</a> (AGPL-3.0), ghép MP4 bằng <a href="https://github.com/Vanilagy/mp4-muxer" style="color:#888">mp4-muxer</a> (MIT), tách video bằng <a href="https://github.com/gpac/mp4box.js" style="color:#888">mp4box.js</a> (BSD-3). Mã nguồn trang: <a href="https://github.com/akistruong/poster-maker" style="color:#888">github.com/akistruong/poster-maker</a></footer>
 </body>
 </html>
