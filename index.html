@@ -151,8 +151,8 @@
 </style>
 <div class="vwrap">
   <div class="panel">
-    <div class="drop" id="vDrop">Bấm hoặc kéo thả các video ngắn vào đây<br><span class="hint">MP4 / MOV / WEBM, chọn nhiều file một lúc</span></div>
-    <input id="vFiles" type="file" accept="video/*" multiple hidden>
+    <label class="drop" id="vDrop" for="vFiles" style="display:block;font-weight:400;margin:0">Bấm hoặc kéo thả các video ngắn vào đây<br><span class="hint">MP4 / MOV / WEBM, chọn nhiều file một lúc</span></label>
+    <input id="vFiles" type="file" accept="video/*,.mp4,.mov,.m4v,.webm,.3gp,.mkv" multiple style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
 
     <details class="grp"><summary>Đoạn video &amp; zoom</summary>
     <label for="vLen">Độ dài mỗi đoạn (giây)</label>
@@ -650,8 +650,10 @@ function clipStart(i) { let a = 0; for (let k = 0; k < i; k++) a += clips[k].len
 function seekEl(el, t) {
   return new Promise(res => {
     if (Math.abs(el.currentTime - t) < 0.002 && el.readyState >= 2) return res();
-    const done = () => { el.removeEventListener('seeked', done); res(); };
+    let tm;
+    const done = () => { clearTimeout(tm); el.removeEventListener('seeked', done); res(); };
     el.addEventListener('seeked', done);
+    tm = setTimeout(done, 4000);
     el.currentTime = t;
   });
 }
@@ -687,16 +689,40 @@ function fontsReady() {
 }
 
 /* ---------------- clip list UI ---------------- */
+// chờ 1 sự kiện của video, có hạn thời gian (điện thoại đôi khi không bắn sự kiện)
+const waitEv = (el, ev, ms) => new Promise((res, rej) => {
+  if (ev === 'loadeddata' && el.readyState >= 2) return res();
+  const t = setTimeout(() => { cleanup(); rej(new Error('timeout')); }, ms);
+  const ok = () => { cleanup(); res(); }, bad = () => { cleanup(); rej(new Error('error')); };
+  const cleanup = () => { clearTimeout(t); el.removeEventListener(ev, ok); el.removeEventListener('error', bad); };
+  el.addEventListener(ev, ok); el.addEventListener('error', bad);
+});
+// video đặt vào trang (ẩn) – iPhone/Safari chỉ giải mã khung hình khi video nằm trong trang
+const vHold = document.createElement('div');
+vHold.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;overflow:hidden;opacity:0;pointer-events:none';
+document.body.appendChild(vHold);
 async function addFiles(files) {
-  const vids = [...files].filter(f => f.type.startsWith('video/') || /\.(mp4|mov|webm|m4v|mkv)$/i.test(f.name));
-  for (const file of vids) {
+  // điện thoại Android đôi khi trả file không có loại/đuôi → vẫn thử mở, chỉ bỏ file chắc chắn không phải video
+  const all = [...files], vids = all.filter(f => !/^(image|audio|text|application\/pdf)/.test(f.type));
+  if (!vids.length) { status(all.length ? 'File đã chọn không phải video.' : ''); return; }
+  let ok = 0;
+  for (const [n, file] of vids.entries()) {
+    status(`Đang đọc video ${n + 1}/${vids.length}…`);
     const url = URL.createObjectURL(file);
     const el = document.createElement('video');
-    el.muted = true; el.playsInline = true; el.preload = 'auto'; el.src = url;
+    el.muted = true; el.defaultMuted = true; el.playsInline = true; el.preload = 'auto';
+    el.setAttribute('muted', ''); el.setAttribute('playsinline', ''); el.setAttribute('webkit-playsinline', '');
+    vHold.appendChild(el); el.src = url; el.load();
     try {
-      await new Promise((res, rej) => { el.onloadedmetadata = res; el.onerror = () => rej(new Error('Không đọc được video')); });
-    } catch (e) { status(`Không mở được ${file.name}`); continue; }
-    const dur = el.duration;
+      await waitEv(el, 'loadedmetadata', 20000);
+      // iPhone: cần play() một nhịp thì mới có khung hình để vẽ
+      if (el.readyState < 2) { try { await el.play(); el.pause(); } catch (e) {} await waitEv(el, 'loadeddata', 15000); }
+    } catch (e) {
+      el.remove(); URL.revokeObjectURL(url);
+      status(`Không mở được "${file.name || 'video'}" – trình duyệt không đọc được định dạng này. Thử quay lại ở chế độ "Tương thích nhất" (H.264) hoặc dùng Chrome/Safari mới.`);
+      continue;
+    }
+    const dur = isFinite(el.duration) ? el.duration : 5;
     const c = {
       id: ++uid, file, url, el, dur, vw: el.videoWidth, vh: el.videoHeight,
       start: 0, len: Math.min(num($('vLen').value, 1.5), dur), zoom: num($('vZoom').value, 1.2),
@@ -707,8 +733,9 @@ async function addFiles(files) {
     c.thumb = document.createElement('canvas'); c.thumb.width = 144; c.thumb.height = 256;
     const tc = c.thumb.getContext('2d'); const b = Math.max(144 / c.vw, 256 / c.vh);
     tc.drawImage(el, (144 - c.vw * b) / 2, (256 - c.vh * b) / 2, c.vw * b, c.vh * b);
-    renderList(); refresh();
+    renderList(); refresh(); ok++;
   }
+  if (ok) status(ok === vids.length ? '' : `Đã thêm ${ok}/${vids.length} video.`);
 }
 function renderList() {
   const box = $('vClips'); box.innerHTML = '';
@@ -990,7 +1017,7 @@ async function exportMp4() {
 
 /* ---------------- events ---------------- */
 const drop = $('vDrop');
-drop.onclick = () => $('vFiles').click();
+// ô thả là <label for="vFiles"> nên bấm vào là mở trình chọn file (ổn định hơn trên điện thoại)
 $('vFiles').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
 ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
