@@ -269,27 +269,35 @@
 </style>
 <div class="vwrap">
   <div class="panel">
-    <details class="grp" open><summary>Cảnh sản phẩm bay vào</summary>
-    <label class="check"><input id="hProdOn" type="checkbox" checked> Mở đầu bằng cảnh sản phẩm bay vào</label>
+    <details class="grp" open><summary>Sản phẩm xuất hiện</summary>
+    <input id="hProdOn" type="checkbox" checked hidden>
     <label for="hProd">Ảnh sản phẩm</label>
     <input id="hProd" type="file" accept="image/*">
     <label for="hRm" style="font-weight:400">Xóa nền ảnh</label>
     <select id="hRm"><option value="ai">Tự động bằng AI (khuyên dùng)</option><option value="none">Không xóa (ảnh PNG đã tách nền)</option></select>
     <div id="hProdStatus" class="hint"></div>
-    <label for="hFly">Kiểu bay vào</label>
+    <label for="hFly">Kiểu xuất hiện</label>
     <select id="hFly">
-      <option value="fly">Bay tới từ xa (như mẫu áo khoác)</option>
+      <optgroup label="Zoom to lên">
+      <option value="zoom" selected>Zoom từ nhỏ to dần lên (mượt)</option>
+      <option value="zoompunch">Zoom bật mạnh – phóng vượt rồi thu về</option>
+      <option value="zoomclose">Hiện ra rồi zoom sát vào chi tiết</option>
+      <option value="zoomfill">Zoom phóng to tràn khung</option>
+      </optgroup>
+      <optgroup label="Kiểu khác">
+      <option value="fly">Bay tới từ xa (nhòe)</option>
       <option value="drop">Rơi xuống nảy</option>
       <option value="spin">Xoay tròn bay vào</option>
       <option value="slide">Trượt ngang vào</option>
       <option value="pop">Bật nhẹ (nhanh, tinh tế)</option>
+      </optgroup>
     </select>
     <label for="hBg">Nền</label>
     <select id="hBg"><option value="color">Màu trơn</option><option value="blur">Làm mờ khung hình video</option><option value="image">Ảnh nền của tôi</option></select>
     <div class="row" id="hBgColorRow" style="margin-top:6px"><input id="hBgColor" type="color" value="#ebe7e1"><div class="sw" id="hBgSw"></div></div>
     <input id="hBgFile" type="file" accept="image/*" style="display:none;margin-top:6px">
     <label for="hProdLen">Thời lượng cảnh (giây)</label>
-    <input id="hProdLen" type="text" value="1.6">
+    <input id="hProdLen" type="text" value="2">
     </details>
 
     <details class="grp"><summary>Tên thương hiệu</summary>
@@ -299,10 +307,10 @@
     <input id="hTag" type="text" value="" placeholder="VD: mặc lên là auto sang">
     <label for="hFont">Font</label>
     <select id="hFont"></select>
-    <label class="check"><input id="hBrandTop" type="checkbox" checked> Hiện tên nhỏ ở trên các cảnh video hook</label>
+    <input id="hBrandTop" type="checkbox" hidden>
     </details>
 
-    <details class="grp"><summary>Video chính (đập hộp…)</summary>
+    <details class="grp"><summary>Nối vào video chính (không bắt buộc)</summary>
     <label class="drop" for="hMainFile" style="display:block;font-weight:400;margin:10px 0 0">Bấm để chọn video chính<br><span class="hint">Hook sẽ chuyển cảnh vào video này</span></label>
     <input id="hMainFile" type="file" accept="video/*,.mp4,.mov,.m4v,.webm" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
     <div id="hMainInfo" class="hint"></div>
@@ -332,10 +340,9 @@
   </div>
 
   <div>
-    <label class="drop" id="hDrop" for="hFiles" style="display:block;font-weight:400;margin:0 0 10px">+ Thêm cảnh "kết quả" (video ngắn: mặc thử, mang thử, phối đồ…)<br><span class="hint">Các cảnh này chạy ngay sau cảnh sản phẩm, trước video chính</span></label>
-    <input id="hFiles" type="file" accept="video/*,.mp4,.mov,.m4v,.webm" multiple style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
+    <input id="hFiles" type="file" hidden><span id="hDrop" hidden></span>
     <div class="clips" id="hScenes"></div>
-    <div class="hint" style="margin-top:8px">Hook gợi ý: sản phẩm bay vào (1–2s) → 1–2 cảnh mặc thử (0.8–1.5s, cắt cận) → chuyển cảnh chém chéo / xoay nhòe vào video đập hộp.</div>
+    <div class="hint" style="margin-top:8px">Hook gợi ý: sản phẩm zoom to lên 1.5–2.5 giây, hiện tên thương hiệu, rồi (nếu có) chuyển cảnh xoay nhòe / chém chéo vào video chính.</div>
   </div>
 
   <div class="card player">
@@ -499,7 +506,7 @@ render();
 <script>
 const TAB_HINT={poster:'Nhập loại áo, thương hiệu và ảnh sản phẩm (tự xóa nền) → bấm tải poster PNG.',
   video:'Thả các đoạn video ngắn → chọn đoạn nào có tiêu đề → xem thử → xuất MP4 (tự zoom mượt từng đoạn).',
-  hook:'Tạo đoạn hook mở đầu: sản phẩm bay vào → cảnh mặc thử → chuyển cảnh chém chéo / xoay nhòe vào video chính → xuất MP4.'};
+  hook:'Tạo đoạn hook mở đầu: chọn ảnh sản phẩm (tự xóa nền) → chọn kiểu zoom to lên → xuất MP4.'};
 function showTab(name){
   document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===name));
   document.querySelectorAll('section[id^=tab-]').forEach(s=>s.hidden=s.id!=='tab-'+name);
@@ -1385,12 +1392,18 @@ function drawProductScene(ctx, W, H, local, len) {
     const k = Math.min(W * 0.8 / img.width, H * 0.56 / img.height), w = img.width * k, h = img.height * k;
     const kind = $('hFly').value;
     let s = 1, x = 0, y = 0, rot = 0, a = 1, blurDir = null;
-    if (kind === 'fly') { s = 0.04 + 0.96 * eBack(p); blurDir = 'zoom'; }
+    const after = cl((local - T) / Math.max(0.1, len - T));             // 0→1 trong phần còn lại của cảnh
+    const Tz = Math.min(len * 0.75, 1.4), pz = local / Tz;               // zoom chậm, dài hơn
+    if (kind === 'zoom') { s = 0.12 + 1.0 * eOut(pz) + 0.08 * eOut(after); a = cl(pz * 5); blurDir = pz < 0.5 ? 'zoom' : null; }
+    else if (kind === 'zoompunch') { s = p < 1 ? 0.05 + 1.3 * eOut(p) : 1.35 - 0.25 * eOut((local - T) / 0.35); blurDir = p < 1 ? 'zoom' : null; }
+    else if (kind === 'zoomclose') { s = (0.15 + 0.85 * eOut(p)) * (1 + 0.85 * eOut(after * 1.2)); blurDir = p < 1 ? 'zoom' : null; }
+    else if (kind === 'zoomfill') { s = 0.08 + 1.55 * eOut(pz); a = cl(pz * 5); blurDir = pz < 0.6 ? 'zoom' : null; }
+    else if (kind === 'fly') { s = 0.04 + 0.96 * eBack(p); blurDir = 'zoom'; }
     else if (kind === 'drop') { y = -(1 - eBounce(p)) * H * 0.75; blurDir = 'y'; }
     else if (kind === 'spin') { s = 0.1 + 0.9 * eOut(p); rot = (1 - eOut(p)) * Math.PI * 3; a = cl(p * 4); }
     else if (kind === 'slide') { x = -(1 - eBack(p)) * W * 1.1; blurDir = 'x'; }
     else { s = 1.18 - 0.18 * eOut(p * 1.6); a = cl(p * 3); }
-    s *= 1 + 0.035 * cl((local - T) / Math.max(0.1, len - T));       // trôi nhẹ sau khi đáp
+    if (!/^zoom/.test(kind)) s *= 1 + 0.035 * after;                  // trôi nhẹ sau khi đáp
     // bóng dưới chân sản phẩm
     const land = cl(p * 1.2);
     ctx.save(); ctx.globalAlpha = 0.28 * land * a;
@@ -1399,7 +1412,7 @@ function drawProductScene(ctx, W, H, local, len) {
     ctx.fillStyle = sg; ctx.translate(cx, cy + h * 0.5 * s); ctx.scale(1, 0.12); ctx.translate(-cx, -(cy + h * 0.5 * s));
     ctx.beginPath(); ctx.arc(cx, cy + h * 0.5 * s, w * 0.45 * s, 0, Math.PI * 2); ctx.fill(); ctx.restore();
     // vẽ có nhòe chuyển động khi đang bay nhanh
-    const speed = p < 1 ? Math.sin(Math.PI * cl(p)) : 0;
+    const pp = (kind === 'zoom' || kind === 'zoomfill') ? pz : p, speed = pp < 1 ? Math.sin(Math.PI * cl(pp)) * (pp < 0.5 ? 1 : 0.4) : 0;
     const n = blurDir && speed > 0.15 ? 6 : 1;
     for (let i = 0; i < n; i++) {
       const f = n > 1 ? i / (n - 1) : 0;
@@ -1423,6 +1436,7 @@ function drawProductScene(ctx, W, H, local, len) {
     const f = fontOf($('hFont').value);
     ctx.save(); ctx.globalAlpha = tp; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = dark ? '#fff' : '#111';
+    ctx.shadowColor = dark ? 'rgba(0,0,0,.55)' : 'rgba(255,255,255,.85)'; ctx.shadowBlur = 18 * u;
     const by = H * 0.83 + (1 - tp) * 24 * u;
     if (brand) { let bs = 64 * u; ctx.font = fontCss(f, bs); const mw = ctx.measureText(brand).width; if (mw > W * .8) { bs *= W * .8 / mw; ctx.font = fontCss(f, bs); }
       ctx.fillText(brand, W / 2, by); }
@@ -1585,7 +1599,7 @@ function renderScenes() {
     const d = document.createElement('div'); d.className = 'scene'; d.__sc = sc;
     const thumb = `<canvas width="144" height="256"></canvas>`;
     if (sc.kind === 'product') {
-      d.innerHTML = `<div class="num">${i + 1}</div>${thumb}<div><div class="tag p">Sản phẩm bay vào</div>
+      d.innerHTML = `<div class="num">${i + 1}</div>${thumb}<div><div class="tag p">Sản phẩm xuất hiện</div>
         <div class="hint" style="margin:0">${hs.prod ? 'Ảnh đã sẵn sàng' : 'Chưa chọn ảnh sản phẩm (cột trái)'} · ${sc.len.toFixed(1)}s</div></div><div></div>`;
     } else {
       const main = sc.kind === 'main';
