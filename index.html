@@ -290,10 +290,11 @@
     <label for="hFly">Kiểu xuất hiện</label>
     <select id="hFly">
       <optgroup label="Zoom to lên">
-      <option value="zoom" selected>Zoom từ nhỏ to dần lên (mượt)</option>
-      <option value="zoompunch">Zoom bật mạnh – phóng vượt rồi thu về</option>
-      <option value="zoomclose">Hiện ra rồi zoom sát vào chi tiết</option>
-      <option value="zoomfill">Zoom phóng to tràn khung</option>
+      <option value="zoom" selected>Zoom bật lên nhanh – giống clip mẫu (0.3s)</option>
+      <option value="zoomsoft">Zoom to dần mềm mại (0.55s)</option>
+      <option value="zoompunch">Zoom vượt cỡ rồi thu về</option>
+      <option value="zoomclose">Zoom bật lên rồi đẩy sát vào chi tiết</option>
+      <option value="zoomfill">Zoom bật lên rồi phóng tràn khung</option>
       </optgroup>
       <optgroup label="Kiểu khác">
       <option value="fly">Bay tới từ xa (nhòe)</option>
@@ -309,8 +310,11 @@
     <div class="row" id="hBgColorRow" style="margin-top:6px"><input id="hBgColor" type="color" value="#ebe7e1"><div class="sw" id="hBgSw"></div></div>
     <input id="hBgFile" type="file" accept="image/*" style="display:none;margin-top:6px">
     </div>
-    <label for="hProdLen">Thời lượng cảnh (giây)</label>
-    <input id="hProdLen" type="text" value="2">
+    <div class="grid2" style="display:grid;grid-template-columns:1fr 1fr;gap:0 10px">
+      <div><label for="hDelay">Nền trống trước (giây)</label><input id="hDelay" type="text" value="0.27"></div>
+      <div><label for="hProdLen">Cả cảnh dài (giây)</label><input id="hProdLen" type="text" value="1.85"></div>
+    </div>
+    <div class="hint">Clip mẫu: 0.27s nền trống → 0.3s sản phẩm bật lên → giữ 1.27s rồi cắt sang cảnh sau (tổng 1.85s).</div>
     </details>
 
     <details class="grp"><summary>Tên thương hiệu</summary>
@@ -318,6 +322,8 @@
     <input id="hBrand" type="text" value="MY BRAND">
     <label for="hTag">Slogan nhỏ (không bắt buộc)</label>
     <input id="hTag" type="text" value="" placeholder="VD: mặc lên là auto sang">
+    <label for="hBrandWhen">Chữ thương hiệu hiện lúc nào</label>
+    <select id="hBrandWhen"><option value="start">Có sẵn ngay từ đầu (giống clip mẫu)</option><option value="after">Hiện ra sau khi sản phẩm đáp</option></select>
     <label for="hFont">Font</label>
     <select id="hFont"></select>
     <input id="hBrandTop" type="checkbox" hidden>
@@ -1322,7 +1328,9 @@ window.__video = { clips, addFiles, previewAt, exportMp4, totalDur, DecodedClip,
    ===================================================================== */
 {
 const hs = { prod: null, prodRaw: null, prodFile: null, aiJob: 0, bgImg: null, bgSnap: null, clips: [], main: null };
-const TR = 0.32;                         // thời lượng chuyển cảnh (giây)
+// thời lượng chuyển cảnh đo từ clip mẫu: chém chéo ~6 khung, xoay nhòe ~9 khung
+const TRL = { slash: 0.2, spin: 0.3, whip: 0.27, zoom: 0.3, flash: 0.2 }, TAIL = 0.3;
+const trLen = t => TRL[t] || 0.3;
 const TRANS = [['cut', 'Cắt thẳng'], ['slash', 'Chém chéo (như mẫu giày)'], ['spin', 'Xoay nhòe (như mẫu áo khoác)'],
   ['whip', 'Lia ngang nhòe'], ['zoom', 'Zoom xuyên'], ['flash', 'Nháy trắng']];
 const cl = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -1398,64 +1406,50 @@ function drawProductScene(ctx, W, H, local, len, imgs) {
     const g = ctx.createRadialGradient(W / 2, H * .42, H * .05, W / 2, H * .5, H * .75);
     g.addColorStop(0, 'rgba(255,255,255,.18)'); g.addColorStop(1, 'rgba(0,0,0,.12)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     dark = lumOf(c) < 120; }
-  const u = W / 1080, T = Math.min(0.5, len * 0.4), p = local / T;
+  const u = W / 1080, S = plateState($('hFly').value, local, len, W, H);
   // sản phẩm
   const img = hs.prod;
   const cx = W / 2, cy = H * 0.44;
   if (img) {
     const k = Math.min(W * 0.8 / img.width, H * 0.56 / img.height), w = img.width * k, h = img.height * k;
-    const kind = $('hFly').value;
-    let s = 1, x = 0, y = 0, rot = 0, a = 1, blurDir = null;
-    const after = cl((local - T) / Math.max(0.1, len - T));             // 0→1 trong phần còn lại của cảnh
-    const Tz = Math.min(len * 0.75, 1.4), pz = local / Tz;               // zoom chậm, dài hơn
-    if (kind === 'zoom') { s = 0.12 + 1.0 * eOut(pz) + 0.08 * eOut(after); a = cl(pz * 5); blurDir = pz < 0.5 ? 'zoom' : null; }
-    else if (kind === 'zoompunch') { s = p < 1 ? 0.05 + 1.3 * eOut(p) : 1.35 - 0.25 * eOut((local - T) / 0.35); blurDir = p < 1 ? 'zoom' : null; }
-    else if (kind === 'zoomclose') { s = (0.15 + 0.85 * eOut(p)) * (1 + 0.85 * eOut(after * 1.2)); blurDir = p < 1 ? 'zoom' : null; }
-    else if (kind === 'zoomfill') { s = 0.08 + 1.55 * eOut(pz); a = cl(pz * 5); blurDir = pz < 0.6 ? 'zoom' : null; }
-    else if (kind === 'fly') { s = 0.04 + 0.96 * eBack(p); blurDir = 'zoom'; }
-    else if (kind === 'drop') { y = -(1 - eBounce(p)) * H * 0.75; blurDir = 'y'; }
-    else if (kind === 'spin') { s = 0.1 + 0.9 * eOut(p); rot = (1 - eOut(p)) * Math.PI * 3; a = cl(p * 4); }
-    else if (kind === 'slide') { x = -(1 - eBack(p)) * W * 1.1; blurDir = 'x'; }
-    else { s = 1.18 - 0.18 * eOut(p * 1.6); a = cl(p * 3); }
-    if (!/^zoom/.test(kind)) s *= 1 + 0.035 * after;                  // trôi nhẹ sau khi đáp
-    // bóng dưới chân sản phẩm
-    const land = cl(p * 1.2);
-    ctx.save(); ctx.globalAlpha = 0.28 * land * a;
-    const sg = ctx.createRadialGradient(cx, cy + h * 0.5 * s, 0, cx, cy + h * 0.5 * s, w * 0.45 * s);
-    sg.addColorStop(0, 'rgba(0,0,0,.9)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = sg; ctx.translate(cx, cy + h * 0.5 * s); ctx.scale(1, 0.12); ctx.translate(-cx, -(cy + h * 0.5 * s));
-    ctx.beginPath(); ctx.arc(cx, cy + h * 0.5 * s, w * 0.45 * s, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-    // vẽ có nhòe chuyển động khi đang bay nhanh
-    const pp = (kind === 'zoom' || kind === 'zoomfill') ? pz : p, speed = pp < 1 ? Math.sin(Math.PI * cl(pp)) * (pp < 0.5 ? 1 : 0.4) : 0;
-    const n = blurDir && speed > 0.15 ? 6 : 1;
-    for (let i = 0; i < n; i++) {
-      const f = n > 1 ? i / (n - 1) : 0;
-      ctx.save(); ctx.globalAlpha = a / (i + 1);
-      let ss = s, xx = x, yy = y;
-      if (blurDir === 'zoom') ss = s * (1 - f * 0.25 * speed);
-      if (blurDir === 'x') xx = x - f * W * 0.12 * speed;
-      if (blurDir === 'y') yy = y - f * H * 0.08 * speed;
-      ctx.translate(cx + xx, cy + yy); ctx.rotate(rot); ctx.scale(ss, ss);
-      ctx.drawImage(img, -w / 2, -h / 2, w, h); ctx.restore();
+    const ay = cy - h * 0.1, s = S.s * S.cam;              // phóng từ điểm 40% chiều cao
+    if (S.a > 0) {
+      // bóng dưới chân sản phẩm
+      const by = ay + (cy + h * 0.5 - ay) * s + S.y;
+      ctx.save(); ctx.globalAlpha = 0.28 * S.a * cl(S.s);
+      const sg = ctx.createRadialGradient(cx, by, 0, cx, by, w * 0.45 * s);
+      sg.addColorStop(0, 'rgba(0,0,0,.9)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = sg; ctx.translate(cx, by); ctx.scale(1, 0.12); ctx.translate(-cx, -by);
+      ctx.beginPath(); ctx.arc(cx, by, w * 0.45 * s, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      const n = S.blurDir && S.speed > 0.15 ? 10 : 1;
+      for (let i = 0; i < n; i++) {
+        const f = n > 1 ? i / (n - 1) : 0; let ss = s, xx = S.x, yy = S.y;
+        if (S.blurDir === 'zoom') ss = s * (1 - f * 0.18 * S.speed);
+        if (S.blurDir === 'x') xx -= f * W * 0.08 * S.speed;
+        if (S.blurDir === 'y') yy -= f * H * 0.06 * S.speed;
+        ctx.save(); ctx.globalAlpha = S.a / (i + 1);
+        ctx.translate(cx + xx, ay + yy); ctx.rotate(S.rot); ctx.scale(ss, ss);
+        ctx.drawImage(img, -w / 2, cy - h / 2 - ay, w, h); ctx.restore();
+      }
     }
   } else {
     ctx.save(); ctx.strokeStyle = dark ? 'rgba(255,255,255,.5)' : 'rgba(0,0,0,.3)'; ctx.setLineDash([14 * u, 10 * u]); ctx.lineWidth = 3 * u;
     ctx.strokeRect(W * .2, H * .22, W * .6, H * .44); ctx.fillStyle = ctx.strokeStyle; ctx.font = `600 ${34 * u}px Poppins, sans-serif`;
     ctx.textAlign = 'center'; ctx.fillText('Chọn ảnh sản phẩm', W / 2, H * .44); ctx.restore();
   }
-  drawBrand(ctx, W, H, local, T, dark);
+  drawBrand(ctx, W, H, local, S.land, dark, img ? cy + Math.min(W * 0.8 / img.width, H * 0.56 / img.height) * img.height / 2 : H * 0.66);
 }
 // tên thương hiệu + slogan (hiện sau khi sản phẩm đáp)
-function drawBrand(ctx, W, H, local, T, dark) {
+function drawBrand(ctx, W, H, local, land, dark, prodBottom) {
   const u = W / 1080, brand = $('hBrand').value.trim(), tag = $('hTag').value.trim();
-  const tp = eOut((local - T * 0.7) / 0.35);
+  const tp = $('hBrandWhen').value === 'start' ? 1 : eOut((local - land + 0.05) / 0.3);
   if ((brand || tag) && tp > 0) {
     const f = fontOf($('hFont').value);
     ctx.save(); ctx.globalAlpha = tp; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = dark ? '#fff' : '#111';
     ctx.shadowColor = dark ? 'rgba(0,0,0,.55)' : 'rgba(255,255,255,.85)'; ctx.shadowBlur = 18 * u;
-    const by = H * 0.83 + (1 - tp) * 24 * u;
-    if (brand) { let bs = 64 * u; ctx.font = fontCss(f, bs); const mw = ctx.measureText(brand).width; if (mw > W * .8) { bs *= W * .8 / mw; ctx.font = fontCss(f, bs); }
+    const by = cl(prodBottom + 70 * u, H * 0.7, H * 0.86) + (1 - tp) * 24 * u;
+    if (brand) { let bs = 58 * u; ctx.font = fontCss(f, bs); const mw = ctx.measureText(brand).width; if (mw > W * .8) { bs *= W * .8 / mw; ctx.font = fontCss(f, bs); }
       ctx.fillText(brand, W / 2, by); }
     if (tag) { ctx.globalAlpha = tp * 0.75; ctx.font = `400 ${26 * u}px Poppins, sans-serif`; ctx.fillText(tag, W / 2, by + (brand ? 58 * u : 0)); }
     ctx.restore();
@@ -1550,30 +1544,37 @@ async function buildPlate() {
   } catch (e) { console.error(e); st.textContent = 'Không tách được sản phẩm: ' + (e.message || e) + '. Kiểm tra 2 video có cùng góc máy không.'; }
   renderScenes(); hRefresh(); hPreview(0.5);
 }
+// Đo từ clip mẫu áo khoác (29.8 fps): sản phẩm cao 73→770px trong 9 khung hình (0.30s),
+// tăng gần như đều rồi hơi nhanh dần ở cuối, không nhòe, không mờ dần, phóng từ điểm ~40% chiều cao sản phẩm.
+const REF_S = [0.095, 0.191, 0.287, 0.383, 0.479, 0.575, 0.679, 0.812, 0.942, 1];
+const refCurve = u => { u = cl(u) * 9; const i = Math.min(8, Math.floor(u)); return REF_S[i] + (REF_S[i + 1] - REF_S[i]) * (u - i); };
+const eInOut = p => { p = cl(p); return p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; };
 function plateState(kind, local, len, W, H) {
-  const T = Math.min(0.6, len * 0.35), p = local / T, Tz = Math.min(len * 0.6, 1.2), pz = local / Tz;
-  let s = 1, x = 0, y = 0, rot = 0, a = 1, blurDir = null, land = T, cam = 1, pp = p;
-  if (kind === 'zoom') { s = 0.12 + 0.88 * eOut(pz); a = cl(pz * 5); blurDir = 'zoom'; land = Tz; pp = pz; }
-  else if (kind === 'zoompunch') { s = p < 1 ? 0.05 + 1.3 * eOut(p) : 1.35 - 0.35 * eOut((local - T) / 0.35); blurDir = 'zoom'; land = T + 0.35; }
-  else if (kind === 'zoomclose') { s = 0.15 + 0.85 * eOut(p); blurDir = 'zoom'; cam = 1 + 0.7 * eOut((local - T) / Math.max(0.3, len - T)); }
-  else if (kind === 'zoomfill') { s = 0.08 + 0.92 * eOut(pz); a = cl(pz * 5); blurDir = 'zoom'; land = Tz; pp = pz; cam = 1 + 0.45 * eOut((local - Tz * 0.8) / 0.6); }
-  else if (kind === 'fly') { s = 0.04 + 0.96 * eBack(p); blurDir = 'zoom'; }
-  else if (kind === 'drop') { y = -(1 - eBounce(p)) * H * 0.75; blurDir = 'y'; }
-  else if (kind === 'spin') { s = 0.1 + 0.9 * eOut(p); rot = (1 - eOut(p)) * Math.PI * 3; a = cl(p * 4); }
-  else if (kind === 'slide') { x = -(1 - eBack(p)) * W * 1.1; blurDir = 'x'; }
-  else { s = 1.18 - 0.18 * eOut(p * 1.6); a = cl(p * 3); land = T / 1.6; }
-  const speed = pp < 1 ? Math.sin(Math.PI * cl(pp)) * (pp < 0.5 ? 1 : 0.4) : 0;
-  return { s, x, y, rot, a, blurDir, speed, cam, T, fade: cl((local - land) / 0.25) };
+  const D = cl(num($('hDelay').value, 0.27), 0, Math.max(0, len - 0.4)), t = local - D;
+  let s = 1, x = 0, y = 0, rot = 0, a = t >= 0 ? 1 : 0, blurDir = null, dur = 0.3, cam = 1, extra = 0;
+  if (kind === 'zoom') s = refCurve(t / dur);
+  else if (kind === 'zoomsoft') { dur = 0.55; s = 0.1 + 0.9 * eInOut(t / dur); }
+  else if (kind === 'zoompunch') { dur = 0.26; extra = 0.22; s = t < dur ? refCurve(t / dur) * 1.12 : 1.12 - 0.12 * eOut((t - dur) / extra); }
+  else if (kind === 'zoomclose') { s = refCurve(t / dur); cam = 1 + 0.6 * eInOut((t - dur - 0.15) / Math.max(0.3, len - D - dur - 0.15)); }
+  else if (kind === 'zoomfill') { s = refCurve(t / dur); cam = 1 + 0.55 * eOut((t - dur) / 0.45); }
+  else if (kind === 'fly') { dur = 0.4; s = 0.04 + 0.96 * eBack(t / dur); blurDir = 'zoom'; }
+  else if (kind === 'drop') { dur = 0.6; y = -(1 - eBounce(t / dur)) * H * 0.75; blurDir = 'y'; }
+  else if (kind === 'spin') { dur = 0.45; s = 0.1 + 0.9 * eOut(t / dur); rot = (1 - eOut(t / dur)) * Math.PI * 2; }
+  else if (kind === 'slide') { dur = 0.35; x = -(1 - eBack(t / dur)) * W * 1.1; blurDir = 'x'; }
+  else { dur = 0.25; s = 1.15 - 0.15 * eOut(t / dur); a = cl(t / dur * 3); }
+  const pp = t / dur, speed = pp > 0 && pp < 1 ? Math.sin(Math.PI * pp) : 0, land = D + dur + extra;
+  cam *= 1 + 0.025 * (1 - eOut((local - land) / 0.7));     // lắc máy rất nhẹ sau khi đáp (như clip mẫu)
+  return { s, x, y, rot, a, blurDir, speed, cam, land, fade: cl((local - land) / 0.07) };
 }
 function drawPlateScene(ctx, W, H, local, len, imgs) {
   const P = hs.plate, bgI = (imgs && imgs[0]) || hs.bgV.el, prI = (imgs && imgs[1]) || hs.prV.el;
   const b = Math.max(W / P.W0, H / P.H0), dw = P.W0 * b, dh = P.H0 * b, ox = (W - dw) / 2, oy = (H - dh) / 2;
-  const pcx = ox + P.cx * b, pcy = oy + P.cy * b, S = plateState($('hFly').value, local, len, W, H);
+  const pcx = ox + P.cx * b, pcy = oy + (P.cy - P.bh * 0.1) * b, S = plateState($('hFly').value, local, len, W, H);
   ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   if (S.cam !== 1) { ctx.translate(pcx, pcy); ctx.scale(S.cam, S.cam); ctx.translate(-pcx, -pcy); }
   ctx.drawImage(bgI, ox, oy, dw, dh);
-  if (S.fade < 1) {
-    const n = S.blurDir && S.speed > 0.15 ? 6 : 1;
+  if (S.fade < 1 && S.a > 0) {
+    const n = S.blurDir && S.speed > 0.15 ? 10 : 1;
     for (let i = 0; i < n; i++) {
       const f = n > 1 ? i / (n - 1) : 0; let ss = S.s, xx = S.x, yy = S.y;
       if (S.blurDir === 'zoom') ss = S.s * (1 - f * 0.25 * S.speed);
@@ -1586,7 +1587,7 @@ function drawPlateScene(ctx, W, H, local, len, imgs) {
   }
   if (S.fade > 0) { ctx.globalAlpha = S.fade; ctx.drawImage(prI, ox, oy, dw, dh); }
   ctx.restore();
-  drawBrand(ctx, W, H, local, S.T, P.dark);
+  drawBrand(ctx, W, H, local, S.land, P.dark, (P.cy + P.bh / 2) * b + oy);
 }
 // các nguồn video cần cho 1 phần cảnh: [[src, thời điểm], …]
 function partSrcs(part) {
@@ -1603,47 +1604,50 @@ function coverScale(W, H, a) {      // phóng tối thiểu để khung xoay gó
   const c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
   return Math.max((W * c + H * s) / W, (W * s + H * c) / H);
 }
-function blurCopies(ctx, buf, n, fn) {   // nhòe chuyển động: trung bình n bản vẽ lệch nhau
+const HAS_FILTER = typeof CanvasRenderingContext2D !== 'undefined' && 'filter' in CanvasRenderingContext2D.prototype;
+// nhòe chuyển động: trung bình n bản vẽ lệch nhau + làm mờ nhẹ (g px) cho mịn, không thấy "bóng ma"
+function blurCopies(ctx, buf, n, fn, g = 0) {
+  if (HAS_FILTER && g > 0.3) ctx.filter = `blur(${g.toFixed(1)}px)`;
   for (let i = 0; i < n; i++) { ctx.save(); ctx.globalAlpha = 1 / (i + 1); fn(i / Math.max(1, n - 1)); ctx.drawImage(buf, 0, 0); ctx.restore(); }
+  ctx.filter = 'none';
 }
 function drawTransition(ctx, W, H, type, p, A, B) {
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  const u = W / 1080, sp = Math.sin(Math.PI * cl(p));
   if (type === 'flash') {
     ctx.drawImage(p < 0.5 ? A : B, 0, 0);
     ctx.fillStyle = `rgba(255,255,255,${p < 0.5 ? eIn(p * 2) : 1 - eOut((p - 0.5) * 2)})`; ctx.fillRect(0, 0, W, H); return;
   }
   if (type === 'whip') {
-    const sp = Math.sin(Math.PI * p);
-    if (p < 0.5) { const o = -eIn(p * 2) * W; blurCopies(ctx, A, 7, f => ctx.translate(o + f * W * 0.18 * sp, 0)); }
-    else { const o = (1 - eOut((p - 0.5) * 2)) * W; blurCopies(ctx, B, 7, f => ctx.translate(o - f * W * 0.18 * sp, 0)); }
+    if (p < 0.5) { const o = -eIn(p * 2) * W; blurCopies(ctx, A, 12, f => ctx.translate(o + f * W * 0.12 * sp, 0), 6 * u * sp); }
+    else { const o = (1 - eOut((p - 0.5) * 2)) * W; blurCopies(ctx, B, 12, f => ctx.translate(o - f * W * 0.12 * sp, 0), 6 * u * sp); }
     return;
   }
   if (type === 'zoom') {
-    const sp = Math.sin(Math.PI * p);
-    const z = (buf, s) => blurCopies(ctx, buf, 7, f => { const k = s * (1 + f * 0.22 * sp); ctx.translate(W / 2, H / 2); ctx.scale(k, k); ctx.translate(-W / 2, -H / 2); });
-    if (p < 0.5) z(A, 1 + eIn(p * 2) * 1.6); else z(B, 1 + (1 - eOut((p - 0.5) * 2)) * 1.2);
+    const z = (buf, k0) => blurCopies(ctx, buf, 10, f => { const k = k0 * (1 + f * 0.12 * sp); ctx.translate(W / 2, H / 2); ctx.scale(k, k); ctx.translate(-W / 2, -H / 2); }, 5 * u * sp);
+    if (p < 0.5) z(A, 1 + eIn(p * 2) * 1.2); else z(B, 1 + (1 - eOut((p - 0.5) * 2)) * 0.8);
     return;
   }
   if (type === 'spin') {
-    const sp = Math.sin(Math.PI * p);
-    const r = (buf, ang) => blurCopies(ctx, buf, 8, f => { const a = ang - f * 0.35 * sp * Math.sign(ang || 1); const k = coverScale(W, H, a) * (1 + 0.15 * sp);
-      ctx.translate(W / 2, H / 2); ctx.rotate(a); ctx.scale(k, k); ctx.translate(-W / 2, -H / 2); });
-    if (p < 0.5) r(A, eIn(p * 2) * Math.PI * 0.55); else r(B, -(1 - eOut((p - 0.5) * 2)) * Math.PI * 0.55);
+    // clip mẫu: cảnh cũ xoay ~17° + nhòe, cảnh mới vào nghiêng ~-20° rồi thẳng lại
+    const r = (buf, ang, dir) => blurCopies(ctx, buf, 10, f => { const a = ang - dir * f * 0.09 * sp, k = coverScale(W, H, a) * (1 + 0.06 * sp);
+      ctx.translate(W / 2, H / 2); ctx.rotate(a); ctx.scale(k, k); ctx.translate(-W / 2, -H / 2); }, 7 * u * sp);
+    if (p < 0.5) r(A, eIn(p * 2) * 0.3, 1); else r(B, -(1 - eOut((p - 0.5) * 2)) * 0.35, -1);
     return;
   }
-  // slash: một đường chéo quét từ dưới-trái lên trên-phải; hai cảnh trượt theo hướng chéo + nhòe
-  const dx = Math.cos(-Math.PI / 3), dy = Math.sin(-Math.PI / 3);          // hướng quét (lên phải)
-  const L = Math.abs(W * dx) + Math.abs(H * dy), sp = Math.sin(Math.PI * p);
-  const d = (eOut(p) - 0.5) * L * 1.15;                                    // vị trí đường chéo (tính từ tâm)
-  const nx = -dy, ny = dx;                                                  // dọc theo đường chéo
-  const half = (keepAhead) => { ctx.beginPath();
-    const cx = W / 2 + dx * d, cy = H / 2 + dy * d, R = L * 2, s = keepAhead ? 1 : -1;
+  // slash (clip mẫu giày): cảnh cũ zoom nhẹ + nhòe, đường chéo quét qua trong ~6 khung, cảnh mới trượt vào theo hướng chéo
+  const dx = Math.cos(-Math.PI / 3), dy = Math.sin(-Math.PI / 3);
+  const L = Math.abs(W * dx) + Math.abs(H * dy), q = eInOut(p);
+  const d = (q - 0.5) * L * 1.2, nx = -dy, ny = dx;
+  const half = keepAhead => { ctx.beginPath();
+    const cx = W / 2 + dx * d, cy = H / 2 + dy * d, R = L * 2, sg = keepAhead ? 1 : -1;
     ctx.moveTo(cx + nx * R, cy + ny * R); ctx.lineTo(cx - nx * R, cy - ny * R);
-    ctx.lineTo(cx - nx * R + dx * R * s, cy - ny * R + dy * R * s); ctx.lineTo(cx + nx * R + dx * R * s, cy + ny * R + dy * R * s); ctx.closePath(); };
-  ctx.save(); half(true); ctx.clip();           // phía trước đường chéo: cảnh A (đang bị "chém" đi)
-  blurCopies(ctx, A, 6, f => ctx.translate(dx * W * 0.25 * eIn(p) + dx * f * W * 0.1 * sp, dy * W * 0.25 * eIn(p) + dy * f * W * 0.1 * sp)); ctx.restore();
-  ctx.save(); half(false); ctx.clip();          // phía sau: cảnh B trượt vào
-  blurCopies(ctx, B, 6, f => ctx.translate(-dx * W * 0.25 * (1 - eOut(p)) - dx * f * W * 0.1 * sp, -dy * W * 0.25 * (1 - eOut(p)) - dy * f * W * 0.1 * sp)); ctx.restore();
+    ctx.lineTo(cx - nx * R + dx * R * sg, cy - ny * R + dy * R * sg); ctx.lineTo(cx + nx * R + dx * R * sg, cy + ny * R + dy * R * sg); ctx.closePath(); };
+  ctx.save(); half(true); ctx.clip();
+  blurCopies(ctx, A, 8, f => { const k = 1 + 0.08 * q; ctx.translate(W / 2, H / 2); ctx.scale(k, k); ctx.translate(-W / 2, -H / 2);
+    ctx.translate(dx * W * 0.15 * q + dx * f * W * 0.06 * sp, dy * W * 0.15 * q + dy * f * W * 0.06 * sp); }, 6 * u * sp); ctx.restore();
+  ctx.save(); half(false); ctx.clip();
+  blurCopies(ctx, B, 8, f => ctx.translate(-dx * W * 0.2 * (1 - q) - dx * f * W * 0.06 * sp, -dy * W * 0.2 * (1 - q) - dy * f * W * 0.06 * sp), 6 * u * sp); ctx.restore();
 }
 
 /* ---------- dựng 1 khung hình tại thời điểm t ---------- */
@@ -1653,9 +1657,11 @@ function plan(t) {        // cảnh nào cần vẽ tại t: {a:{sc,local}, b?, 
   let i = S.findIndex(s => t < s.at + s.len); if (i < 0) i = S.length - 1;
   const sc = S[i], local = t - sc.at;
   const prev = S[i - 1], next = S[i + 1];
-  if (next && sc.tr !== 'cut' && local > sc.len - TR / 2) return { a: { sc, local }, b: { sc: next, local: local - sc.len }, type: sc.tr, p: (local - (sc.len - TR / 2)) / TR };
-  if (prev && prev.tr !== 'cut' && local < TR / 2) return { a: { sc: prev, local: prev.len + local }, b: { sc, local }, type: prev.tr, p: (local + TR / 2) / TR };
-  return { a: { sc, local } };
+  const Ln = trLen(sc.tr), Lp = prev ? trLen(prev.tr) : 0;
+  if (next && sc.tr !== 'cut' && local > sc.len - Ln / 2) return { a: { sc, local }, b: { sc: next, local: local - sc.len }, type: sc.tr, p: (local - (sc.len - Ln / 2)) / Ln };
+  if (prev && prev.tr !== 'cut' && local < Lp / 2) return { a: { sc: prev, local: prev.len + local }, b: { sc, local }, type: prev.tr, p: (local + Lp / 2) / Lp };
+  const tail = prev && /slash|spin|whip/.test(prev.tr) ? 1 - (local - Lp / 2) / TAIL : 0;
+  return { a: { sc, local }, tail: cl(tail) };
 }
 const srcTime = (sc, local) => Math.min(Math.max(0, sc.start + local), sc.src.dur - 0.001);
 function drawOne(ctx, W, H, part, imgs) {
@@ -1665,6 +1671,12 @@ function drawOne(ctx, W, H, part, imgs) {
 function compose(ctx, W, H, pl, imgA, imgB) {
   if (!pl) { ctx.fillStyle = '#111'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#777'; ctx.font = `500 ${W * .035}px Poppins, sans-serif`;
     ctx.textAlign = 'center'; ctx.fillText('Thêm ảnh sản phẩm / video để bắt đầu', W / 2, H / 2); return; }
+  if (!pl.b && pl.tail > 0.02 && HAS_FILTER) {      // cảnh mới còn nhòe nhẹ rồi nét dần (như clip mẫu)
+    if (bufA.width !== W || bufA.height !== H) { bufA.width = W; bufA.height = H; }
+    const xa = bufA.getContext('2d'); xa.fillStyle = '#000'; xa.fillRect(0, 0, W, H); drawOne(xa, W, H, pl.a, imgA);
+    ctx.save(); ctx.filter = `blur(${(pl.tail * pl.tail * 7 * W / 1080).toFixed(1)}px)`; const k = 1 + 0.03 * pl.tail;
+    ctx.translate(W / 2, H / 2); ctx.scale(k, k); ctx.translate(-W / 2, -H / 2); ctx.drawImage(bufA, 0, 0); ctx.restore(); return;
+  }
   if (!pl.b) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); drawOne(ctx, W, H, pl.a, imgA); return; }
   for (const b of [bufA, bufB]) { if (b.width !== W || b.height !== H) { b.width = W; b.height = H; } }
   const xa = bufA.getContext('2d'), xb = bufB.getContext('2d');
@@ -1730,7 +1742,7 @@ function trSelect(sc, isProd) {
   const row = document.createElement('div'); row.className = 'trrow';
   row.innerHTML = `<span>↓ Chuyển cảnh</span><select>${TRANS.map(([v, t]) => `<option value="${v}" ${v === sc.tr ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   row.querySelector('select').onchange = e => { if (isProd) hs.prodTr = e.target.value; else sc.tr = e.target.value;
-    hRefresh(); const S = scenes(), s = isProd ? S[0] : sc; hPreview(Math.max(0, s.at + s.len - TR / 2)); };
+    hRefresh(); const S = scenes(), s = isProd ? S[0] : sc; hPreview(Math.max(0, s.at + s.len - trLen(s.tr) / 2)); };
   return row;
 }
 function renderScenes() {
@@ -1974,12 +1986,12 @@ const hDrop = $('hDrop');
 ['dragenter', 'dragover'].forEach(ev => hDrop.addEventListener(ev, e => { e.preventDefault(); hDrop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach(ev => hDrop.addEventListener(ev, e => { e.preventDefault(); hDrop.classList.remove('over'); }));
 hDrop.addEventListener('drop', e => addHookClips(e.dataTransfer.files));
-['hProdOn', 'hProdLen', 'hFly', 'hBgColor', 'hBrand', 'hTag', 'hFont', 'hBrandTop', 'hRatio'].forEach(id =>
-  $(id).addEventListener('input', () => { renderScenes(); hRefresh(); if (['hFly', 'hProdLen'].includes(id)) hReplayProduct(); }));
+['hProdOn', 'hProdLen', 'hDelay', 'hBrandWhen', 'hFly', 'hBgColor', 'hBrand', 'hTag', 'hFont', 'hBrandTop', 'hRatio'].forEach(id =>
+  $(id).addEventListener('input', () => { renderScenes(); hRefresh(); if (['hFly', 'hProdLen', 'hDelay'].includes(id)) hReplayProduct(); }));
 $('hFont').addEventListener('change', () => { const f = fontOf($('hFont').value); document.fonts.load(`${f.weight} 100px "${f.family}"`).finally(hRefresh); });
 function hReplayProduct() {     // phát lại đoạn sản phẩm bay vào để xem kiểu mới
   if (!$('hProdOn').checked) return; hStop(); hT = 0; hPlay();
-  setTimeout(() => { if (hPlaying && hT > 1.2) hStop(); }, 1300);
+  setTimeout(() => { if (hPlaying) hStop(); }, Math.round(num($('hProdLen').value, 1.85) * 1000) + 100);
 }
 $('hPlay').onclick = hPlay;
 $('hSeek').addEventListener('input', () => { hStop(); hPreview(num($('hSeek').value, 0)); });
