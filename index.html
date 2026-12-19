@@ -311,6 +311,12 @@
     <input id="hBgFile" type="file" accept="image/*" style="display:none;margin-top:6px">
     </div>
     <div class="grid2" style="display:grid;grid-template-columns:1fr 1fr;gap:0 10px">
+      <div><label for="hWobble">Lắc sau khi đáp</label><select id="hWobble">
+        <option value="0">Không lắc</option><option value="5">Lắc nhẹ</option><option value="8" selected>Lắc vừa (như chai mẫu)</option><option value="13">Lắc mạnh</option></select></div>
+      <div><label for="hPivot">Sản phẩm đặt kiểu</label><select id="hPivot">
+        <option value="bottom">Đặt đứng / nằm (chai, giày, hộp, áo xếp)</option><option value="top">Treo (áo trên móc, túi treo)</option></select></div>
+    </div>
+    <div class="grid2" style="display:grid;grid-template-columns:1fr 1fr;gap:0 10px">
       <div><label for="hDelay">Nền trống trước (giây)</label><input id="hDelay" type="text" value="0.27"></div>
       <div><label for="hProdLen">Cả cảnh dài (giây)</label><input id="hProdLen" type="text" value="1.85"></div>
     </div>
@@ -1430,6 +1436,8 @@ function drawProductScene(ctx, W, H, local, len, imgs) {
         if (S.blurDir === 'x') xx -= f * W * 0.08 * S.speed;
         if (S.blurDir === 'y') yy -= f * H * 0.06 * S.speed;
         ctx.save(); ctx.globalAlpha = S.a / (i + 1);
+        if (S.wob || S.squash) { const qy = $('hPivot').value === 'top' ? cy - h / 2 : cy + h / 2;
+          ctx.translate(cx, qy); ctx.rotate(S.wob); ctx.scale(1 + S.squash * 0.5, 1 - S.squash); ctx.translate(-cx, -qy); }
         ctx.translate(cx + xx, ay + yy); ctx.rotate(S.rot); ctx.scale(ss, ss);
         ctx.drawImage(img, -w / 2, cy - h / 2 - ay, w, h); ctx.restore();
       }
@@ -1551,6 +1559,17 @@ async function buildPlate() {
 const REF_S = [0.095, 0.191, 0.287, 0.383, 0.479, 0.575, 0.679, 0.812, 0.942, 1];
 const refCurve = u => { u = cl(u) * 9; const i = Math.min(8, Math.floor(u)); return REF_S[i] + (REF_S[i + 1] - REF_S[i]) * (u - i); };
 const eInOut = p => { p = cl(p); return p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; };
+// lắc sau khi đáp: dao động tắt dần quanh chân (đặt đứng) hoặc quanh móc (treo)
+function wobbleParams() {
+  const A = num($('hWobble').value, 0) * Math.PI / 180, hang = $('hPivot').value === 'top';
+  return hang ? { A: A * 0.8, P: 0.62, tau: 0.45, dur: A ? 1.3 : 0, hang } : { A, P: 0.24, tau: 0.17, dur: A ? 0.55 : 0, hang };
+}
+function wobbleAt(t) {
+  const w = wobbleParams();
+  if (!w.A || t < 0 || t > w.dur) return { ang: 0, squash: 0, dur: w.dur };
+  const env = Math.exp(-t / w.tau) * (1 - t / w.dur);
+  return { ang: w.A * env * Math.sin(2 * Math.PI * t / w.P), squash: w.hang ? 0 : 0.04 * Math.exp(-t / 0.05), dur: w.dur };
+}
 function plateState(kind, local, len, W, H) {
   const D = cl(num($('hDelay').value, 0.27), 0, Math.max(0, len - 0.4)), t = local - D;
   let s = 1, x = 0, y = 0, rot = 0, a = t >= 0 ? 1 : 0, blurDir = null, dur = 0.3, cam = 1, extra = 0;
@@ -1566,7 +1585,8 @@ function plateState(kind, local, len, W, H) {
   else { dur = 0.25; s = 1.15 - 0.15 * eOut(t / dur); a = cl(t / dur * 3); }
   const pp = t / dur, speed = pp > 0 && pp < 1 ? Math.sin(Math.PI * pp) : 0, land = D + dur + extra;
   cam *= 1 + 0.025 * (1 - eOut((local - land) / 0.7));     // lắc máy rất nhẹ sau khi đáp (như clip mẫu)
-  return { s, x, y, rot, a, blurDir, speed, cam, land, fade: cl((local - land) / 0.07) };
+  const W8 = wobbleAt(local - land);
+  return { s, x, y, rot, a, blurDir, speed, cam, land, wob: W8.ang, squash: W8.squash, fade: cl((local - land - W8.dur) / 0.12) };
 }
 function drawPlateScene(ctx, W, H, local, len, imgs) {
   const P = hs.plate, bgI = (imgs && imgs[0]) || hs.bgV.el, prI = (imgs && imgs[1]) || hs.prV.el;
@@ -1583,6 +1603,8 @@ function drawPlateScene(ctx, W, H, local, len, imgs) {
       if (S.blurDir === 'x') xx -= f * W * 0.12 * S.speed;
       if (S.blurDir === 'y') yy -= f * H * 0.08 * S.speed;
       ctx.save(); ctx.globalAlpha = S.a / (i + 1);
+      if (S.wob || S.squash) { const hang = $('hPivot').value === 'top', qx = ox + P.cx * b, qy = oy + (hang ? P.cy - P.bh / 2 : P.cy + P.bh / 2) * b;
+        ctx.translate(qx, qy); ctx.rotate(S.wob); ctx.scale(1 + S.squash * 0.5, 1 - S.squash); ctx.translate(-qx, -qy); }
       ctx.translate(pcx + xx, pcy + yy); ctx.rotate(S.rot); ctx.scale(ss, ss); ctx.translate(-pcx, -pcy);
       ctx.drawImage(P.cut, ox, oy, dw, dh); ctx.restore();
     }
@@ -1715,7 +1737,7 @@ function markCur(pl) {
 let hAudio = { ctx: null, key: '', buf: null, src: null };
 function audioKey() {
   return JSON.stringify([scenes().map(s => [s.kind, s.len, s.tr, s.start, s.src && s.src.file.name]),
-    ['hFly', 'hDelay', 'hSfxVol', 'hMusicVol', 'hKeepVol'].map(id => $(id).value), $('hSfx').checked, $('hKeep').checked, ($('hMusic').files[0] || {}).name]);
+    ['hFly', 'hDelay', 'hWobble', 'hPivot', 'hSfxVol', 'hMusicVol', 'hKeepVol'].map(id => $(id).value), $('hSfx').checked, $('hKeep').checked, ($('hMusic').files[0] || {}).name]);
 }
 async function hPlay() {
   if (hPlaying) return hStop();
@@ -1935,6 +1957,11 @@ const SFX = {
     g.gain.setValueAtTime(0.0001, tm); g.gain.exponentialRampToValueAtTime(0.12, tm + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, tm + 0.25);
     o.connect(g).connect(out); o.start(tm); o.stop(tm + 0.26);
   },
+  tap(ac, out, t0, G = 0.4) {   // tiếng "cộc" của đáy chai/đồ vật chạm mặt sàn
+    const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(420, t0); o.frequency.exponentialRampToValueAtTime(160, t0 + 0.05);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(G, t0 + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.09);
+    o.connect(g).connect(out); o.start(t0); o.stop(t0 + 0.1); SFX.click(ac, out, t0, 0.25 * G);
+  },
   shutter(ac, out, t0) { SFX.click(ac, out, t0, 0.7); SFX.click(ac, out, t0 + 0.045, 0.5); },
   riser(ac, out, t0, dur, G = 0.5) {
     SFX.whoosh(ac, out, t0, dur, { f0: 250, f1: 6000, q: 2, gain: G });
@@ -1959,6 +1986,9 @@ function addSfx(ac, out) {
       else if (kind === 'spin') { SFX.whoosh(ac, out, D, z, { swirl: true }); SFX.ting(ac, out, L); }
       else if (kind === 'slide') SFX.whoosh(ac, out, D, z, { f0: 1200, f1: 6000, q: 0.7, gain: 0.7 });
       else SFX.pop(ac, out, D);
+      const wp = wobbleParams();
+      if (wp.A) for (let k = 1; k * wp.P / 2 < wp.dur; k++) { const tt = k * wp.P / 2, g = Math.exp(-tt / wp.tau) * (1 - tt / wp.dur); if (g < 0.08) break;
+        if (wp.hang) SFX.whoosh(ac, out, L + tt - wp.P / 4, wp.P / 2, { peak: 0.5, f0: 300, f1: 900, gain: 0.15 * g }); else SFX.tap(ac, out, L + tt, 0.5 * g); }
     }
     const nx = S[i + 1]; if (!nx || sc.tr === 'cut') continue;
     const b = nx.at, L = trLen(sc.tr), t0 = Math.max(0, b - L / 2);
@@ -2091,8 +2121,8 @@ const hDrop = $('hDrop');
 ['dragenter', 'dragover'].forEach(ev => hDrop.addEventListener(ev, e => { e.preventDefault(); hDrop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach(ev => hDrop.addEventListener(ev, e => { e.preventDefault(); hDrop.classList.remove('over'); }));
 hDrop.addEventListener('drop', e => addHookClips(e.dataTransfer.files));
-['hProdOn', 'hProdLen', 'hDelay', 'hBrandWhen', 'hFly', 'hBgColor', 'hBrand', 'hTag', 'hFont', 'hBrandTop', 'hRatio'].forEach(id =>
-  $(id).addEventListener('input', () => { renderScenes(); hRefresh(); if (['hFly', 'hProdLen', 'hDelay'].includes(id)) hReplayProduct(); }));
+['hProdOn', 'hProdLen', 'hDelay', 'hWobble', 'hPivot', 'hBrandWhen', 'hFly', 'hBgColor', 'hBrand', 'hTag', 'hFont', 'hBrandTop', 'hRatio'].forEach(id =>
+  $(id).addEventListener('input', () => { renderScenes(); hRefresh(); if (['hFly', 'hProdLen', 'hDelay', 'hWobble', 'hPivot'].includes(id)) hReplayProduct(); }));
 $('hFont').addEventListener('change', () => { const f = fontOf($('hFont').value); document.fonts.load(`${f.weight} 100px "${f.family}"`).finally(hRefresh); });
 function hReplayProduct() {     // phát lại đoạn sản phẩm bay vào để xem kiểu mới
   if (!$('hProdOn').checked) return; hStop(); hT = 0; hPlay();
@@ -2106,7 +2136,7 @@ document.querySelectorAll('#tab-hook .grp').forEach(d => d.addEventListener('tog
 }));
 renderScenes(); hRefresh();
 document.querySelector('[data-tab="hook"]').addEventListener('click', () => setTimeout(hRefresh, 0));
-window.__hook = { buildPlate, hMixAudio, addSfx, hs, scenes, plan, hPreview, hExport, addHookClips, setMain, processProduct, hTotal };
+window.__hook = { wobbleAt, plateState, buildPlate, hMixAudio, addSfx, hs, scenes, plan, hPreview, hExport, addHookClips, setMain, processProduct, hTotal };
 }
 
 }
