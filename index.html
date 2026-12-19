@@ -45,6 +45,7 @@
   <nav class="tabs">
     <button class="tab on" data-tab="poster">Tạo poster</button>
     <button class="tab" data-tab="video">Tạo video</button>
+    <button class="tab" data-tab="hook">Tạo hook</button>
   </nav>
 </header>
 
@@ -250,6 +251,106 @@
 </div>
 </section>
 
+<section id="tab-hook" hidden>
+<style>
+  .scene{background:#fff;border-radius:12px;padding:10px;box-shadow:0 1px 3px rgba(0,0,0,.08);display:grid;grid-template-columns:auto 72px 1fr auto;gap:12px;align-items:start}
+  .scene.cur{outline:2px solid #111}
+  .scene .tag{font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#888;margin-bottom:4px}
+  .scene .tag.p{color:#7a4dd8}.scene .tag.m{color:#d86a2c}
+  .scene canvas{width:72px;height:128px;border-radius:6px;background:#222;display:block}
+  .scene .num{font-weight:800;font-size:18px;width:22px;text-align:center;color:#999;padding-top:4px}
+  .scene label{margin:0 0 2px;font-size:11px;font-weight:600;color:#666}
+  .scene input[type=number],.scene select{width:100%;padding:6px 8px;border:1px solid #d6d6db;border-radius:6px;font:inherit;font-size:13px}
+  .scene .grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px 8px}
+  .scene .acts{display:flex;flex-direction:column;gap:4px}
+  .scene .acts button{padding:4px 8px;font-size:13px;background:#eee}
+  .trrow{display:flex;align-items:center;gap:8px;margin:6px 0 6px 34px;font-size:12px;color:#666}
+  .trrow select{flex:1;max-width:260px;padding:5px 8px;border:1px dashed #b9b9c3;border-radius:6px;font:inherit;font-size:12px;background:#fafafb}
+</style>
+<div class="vwrap">
+  <div class="panel">
+    <details class="grp" open><summary>Cảnh sản phẩm bay vào</summary>
+    <label class="check"><input id="hProdOn" type="checkbox" checked> Mở đầu bằng cảnh sản phẩm bay vào</label>
+    <label for="hProd">Ảnh sản phẩm</label>
+    <input id="hProd" type="file" accept="image/*">
+    <label for="hRm" style="font-weight:400">Xóa nền ảnh</label>
+    <select id="hRm"><option value="ai">Tự động bằng AI (khuyên dùng)</option><option value="none">Không xóa (ảnh PNG đã tách nền)</option></select>
+    <div id="hProdStatus" class="hint"></div>
+    <label for="hFly">Kiểu bay vào</label>
+    <select id="hFly">
+      <option value="fly">Bay tới từ xa (như mẫu áo khoác)</option>
+      <option value="drop">Rơi xuống nảy</option>
+      <option value="spin">Xoay tròn bay vào</option>
+      <option value="slide">Trượt ngang vào</option>
+      <option value="pop">Bật nhẹ (nhanh, tinh tế)</option>
+    </select>
+    <label for="hBg">Nền</label>
+    <select id="hBg"><option value="color">Màu trơn</option><option value="blur">Làm mờ khung hình video</option><option value="image">Ảnh nền của tôi</option></select>
+    <div class="row" id="hBgColorRow" style="margin-top:6px"><input id="hBgColor" type="color" value="#ebe7e1"><div class="sw" id="hBgSw"></div></div>
+    <input id="hBgFile" type="file" accept="image/*" style="display:none;margin-top:6px">
+    <label for="hProdLen">Thời lượng cảnh (giây)</label>
+    <input id="hProdLen" type="text" value="1.6">
+    </details>
+
+    <details class="grp"><summary>Tên thương hiệu</summary>
+    <label for="hBrand">Tên thương hiệu</label>
+    <input id="hBrand" type="text" value="MY BRAND">
+    <label for="hTag">Slogan nhỏ (không bắt buộc)</label>
+    <input id="hTag" type="text" value="" placeholder="VD: mặc lên là auto sang">
+    <label for="hFont">Font</label>
+    <select id="hFont"></select>
+    <label class="check"><input id="hBrandTop" type="checkbox" checked> Hiện tên nhỏ ở trên các cảnh video hook</label>
+    </details>
+
+    <details class="grp"><summary>Video chính (đập hộp…)</summary>
+    <label class="drop" for="hMainFile" style="display:block;font-weight:400;margin:10px 0 0">Bấm để chọn video chính<br><span class="hint">Hook sẽ chuyển cảnh vào video này</span></label>
+    <input id="hMainFile" type="file" accept="video/*,.mp4,.mov,.m4v,.webm" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
+    <div id="hMainInfo" class="hint"></div>
+    </details>
+
+    <details class="grp"><summary>Âm thanh</summary>
+    <label for="hMusic">Nhạc nền (không bắt buộc)</label>
+    <input id="hMusic" type="file" accept="audio/*,video/*">
+    <div class="row" style="margin-top:6px"><span class="hint" style="margin:0;width:90px">Âm lượng nhạc</span><input id="hMusicVol" type="range" min="0" max="1" step="0.05" value="0.9"></div>
+    <label class="check"><input id="hKeep" type="checkbox" checked> Giữ âm thanh gốc của các video</label>
+    <div class="row" style="margin-top:6px"><span class="hint" style="margin:0;width:90px">Âm lượng gốc</span><input id="hKeepVol" type="range" min="0" max="1" step="0.05" value="0.8"></div>
+    </details>
+
+    <details class="grp"><summary>Khổ video</summary>
+    <label for="hRatio">Khổ video</label>
+    <select id="hRatio">
+      <option value="1080x1920">9:16 – 1080×1920 (TikTok/Reels)</option>
+      <option value="720x1280">9:16 – 720×1280 (xuất nhanh hơn)</option>
+      <option value="1080x1350">4:5 – 1080×1350</option>
+      <option value="1080x1080">1:1 – 1080×1080</option>
+    </select>
+    </details>
+
+    <button id="hExport" class="primary" disabled>Xuất video MP4</button>
+    <div class="bar" id="hBar"><div></div></div>
+    <div id="hStatus" class="hint"></div>
+  </div>
+
+  <div>
+    <label class="drop" id="hDrop" for="hFiles" style="display:block;font-weight:400;margin:0 0 10px">+ Thêm cảnh "kết quả" (video ngắn: mặc thử, mang thử, phối đồ…)<br><span class="hint">Các cảnh này chạy ngay sau cảnh sản phẩm, trước video chính</span></label>
+    <input id="hFiles" type="file" accept="video/*,.mp4,.mov,.m4v,.webm" multiple style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
+    <div class="clips" id="hScenes"></div>
+    <div class="hint" style="margin-top:8px">Hook gợi ý: sản phẩm bay vào (1–2s) → 1–2 cảnh mặc thử (0.8–1.5s, cắt cận) → chuyển cảnh chém chéo / xoay nhòe vào video đập hộp.</div>
+  </div>
+
+  <div class="card player">
+    <canvas id="hCanvas"></canvas>
+    <div class="ptools">
+      <button id="hPlay" class="ghost" style="padding:6px 14px">▶ Phát</button>
+      <input id="hSeek" type="range" min="0" max="0" step="0.01" value="0">
+      <span id="hTime">0:00 / 0:00</span>
+    </div>
+    <div class="hint" style="margin-top:8px">Xem trước không có tiếng; video xuất ra có đủ âm thanh.</div>
+  </div>
+</div>
+</section>
+
+
 <script>
 const $=id=>document.getElementById(id);
 let photo=null, rawPhoto=null, aiPhoto=null, photoFile=null, aiJob=0, bgImg=null;
@@ -397,7 +498,8 @@ render();
 </script>
 <script>
 const TAB_HINT={poster:'Nhập loại áo, thương hiệu và ảnh sản phẩm (tự xóa nền) → bấm tải poster PNG.',
-  video:'Thả các đoạn video ngắn → chọn đoạn nào có tiêu đề → xem thử → xuất MP4 (tự zoom mượt từng đoạn).'};
+  video:'Thả các đoạn video ngắn → chọn đoạn nào có tiêu đề → xem thử → xuất MP4 (tự zoom mượt từng đoạn).',
+  hook:'Tạo đoạn hook mở đầu: sản phẩm bay vào → cảnh mặc thử → chuyển cảnh chém chéo / xoay nhòe vào video chính → xuất MP4.'};
 function showTab(name){
   document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===name));
   document.querySelectorAll('section[id^=tab-]').forEach(s=>s.hidden=s.id!=='tab-'+name);
@@ -405,7 +507,7 @@ function showTab(name){
   if(location.hash!=='#'+name) history.replaceState(null,'','#'+name);
 }
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
-showTab(location.hash==='#video'?'video':'poster');
+showTab(['#video','#hook'].includes(location.hash)?location.hash.slice(1):'poster');
 </script>
 <script>
 /* Tool tạo video – nhúng thẳng vào trang để mở file trực tiếp (file://) vẫn chạy */
@@ -1192,6 +1294,532 @@ refresh();
 
 // cho phép kiểm thử
 window.__video = { clips, addFiles, previewAt, exportMp4, totalDur, DecodedClip, isTainted };
+
+
+/* =====================================================================
+   TAB HOOK: cảnh sản phẩm bay vào → cảnh "kết quả" → chuyển cảnh vào video chính
+   (dùng chung: seekEl, waitEv, vHold, DecodedClip, isTainted, FONTS, fontOf, fontCss, FPS, num, fmt)
+   ===================================================================== */
+{
+const hs = { prod: null, prodRaw: null, prodFile: null, aiJob: 0, bgImg: null, bgSnap: null, clips: [], main: null };
+const TR = 0.32;                         // thời lượng chuyển cảnh (giây)
+const TRANS = [['cut', 'Cắt thẳng'], ['slash', 'Chém chéo (như mẫu giày)'], ['spin', 'Xoay nhòe (như mẫu áo khoác)'],
+  ['whip', 'Lia ngang nhòe'], ['zoom', 'Zoom xuyên'], ['flash', 'Nháy trắng']];
+const cl = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const eOut = p => 1 - Math.pow(1 - cl(p), 3), eIn = p => Math.pow(cl(p), 3);
+const eBack = p => { p = cl(p); const s = 1.6; return 1 + (s + 1) * Math.pow(p - 1, 3) + s * Math.pow(p - 1, 2); };
+const eBounce = p => { p = cl(p); const n = 7.5625, d = 2.75;
+  if (p < 1 / d) return n * p * p; if (p < 2 / d) return n * (p -= 1.5 / d) * p + .75;
+  if (p < 2.5 / d) return n * (p -= 2.25 / d) * p + .9375; return n * (p -= 2.625 / d) * p + .984375; };
+const hStatus = m => { $('hStatus').textContent = m || ''; };
+const hProgress = p => { const b = $('hBar'); b.style.display = p == null ? 'none' : 'block'; b.firstElementChild.style.width = `${Math.round((p || 0) * 100)}%`; };
+const hSize = () => { const [W, H] = $('hRatio').value.split('x').map(Number); return { W, H }; };
+const hcv = $('hCanvas');
+
+/* ---------- nguồn video (dùng chung cho cảnh kết quả & video chính) ---------- */
+async function loadSrc(file) {
+  const url = URL.createObjectURL(file), el = document.createElement('video');
+  el.muted = true; el.defaultMuted = true; el.playsInline = true; el.preload = 'auto';
+  el.setAttribute('muted', ''); el.setAttribute('playsinline', ''); el.setAttribute('webkit-playsinline', '');
+  vHold.appendChild(el); el.src = url; el.load();
+  try {
+    await waitEv(el, 'loadedmetadata', 20000);
+    if (el.readyState < 2) { try { await el.play(); el.pause(); } catch (e) {} await waitEv(el, 'loadeddata', 15000); }
+  } catch (e) { el.remove(); URL.revokeObjectURL(url); throw new Error(`Không mở được "${file.name || 'video'}"`); }
+  const src = { file, url, el, dur: isFinite(el.duration) ? el.duration : 5, vw: el.videoWidth, vh: el.videoHeight, thumb: null };
+  await seekEl(el, Math.min(src.dur * 0.3, 0.4));
+  src.thumb = document.createElement('canvas'); src.thumb.width = 144; src.thumb.height = 256;
+  const k = Math.max(144 / src.vw, 256 / src.vh), tc = src.thumb.getContext('2d');
+  tc.drawImage(el, (144 - src.vw * k) / 2, (256 - src.vh * k) / 2, src.vw * k, src.vh * k);
+  return src;
+}
+function freeSrc(s) { if (!s) return; s.el.pause(); s.el.remove(); URL.revokeObjectURL(s.url); if (s.dec) s.dec.close(); }
+
+/* ---------- danh sách cảnh ---------- */
+function scenes() {
+  const out = [];
+  if ($('hProdOn').checked) out.push({ kind: 'product', len: Math.max(0.5, num($('hProdLen').value, 1.6)), tr: hs.prodTr || 'cut' });
+  hs.clips.forEach(c => out.push(c));
+  if (hs.main) out.push(hs.main);
+  let at = 0; out.forEach(s => { s.at = at; at += s.len; });
+  return out;
+}
+const hTotal = () => scenes().reduce((a, s) => a + s.len, 0);
+
+/* ---------- vẽ ---------- */
+function coverDraw(ctx, img, W, H, iw, ih, scale = 1, fx = 0.5, fy = 0.5) {
+  const b = Math.max(W / iw, H / ih) * scale, dw = iw * b, dh = ih * b;
+  let x = W * fx - dw * fx, y = H * fy - dh * fy;
+  x = Math.min(0, Math.max(W - dw, x)); y = Math.min(0, Math.max(H - dh, y));
+  ctx.drawImage(img, x, y, dw, dh);
+}
+// làm mờ rẻ & chạy mọi trình duyệt: thu nhỏ rồi phóng to lại
+const blurBuf = document.createElement('canvas');
+function blurCover(ctx, img, W, H, iw, ih) {
+  blurBuf.width = Math.max(8, Math.round(W / 24)); blurBuf.height = Math.max(8, Math.round(H / 24));
+  const b = blurBuf.getContext('2d'); b.imageSmoothingQuality = 'high';
+  coverDraw(b, img, blurBuf.width, blurBuf.height, iw, ih);
+  ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(blurBuf, 0, 0, W, H);
+  ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fillRect(0, 0, W, H); ctx.restore();
+}
+function bgColorNow() {
+  if ($('hBg').value === 'color') return $('hBgColor').value;
+  return null;
+}
+function lumOf(hex) { const n = parseInt(hex.slice(1), 16); return ((n >> 16 & 255) * .299 + (n >> 8 & 255) * .587 + (n & 255) * .114); }
+
+function drawProductScene(ctx, W, H, local, len) {
+  const mode = $('hBg').value;
+  let dark = false;
+  if (mode === 'image' && hs.bgImg) { coverDraw(ctx, hs.bgImg, W, H, hs.bgImg.width, hs.bgImg.height); ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(0, 0, W, H); dark = true; }
+  else if (mode === 'blur' && hs.bgSnap) { blurCover(ctx, hs.bgSnap, W, H, hs.bgSnap.width, hs.bgSnap.height); }
+  else { const c = $('hBgColor').value; ctx.fillStyle = c; ctx.fillRect(0, 0, W, H);
+    const g = ctx.createRadialGradient(W / 2, H * .42, H * .05, W / 2, H * .5, H * .75);
+    g.addColorStop(0, 'rgba(255,255,255,.18)'); g.addColorStop(1, 'rgba(0,0,0,.12)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    dark = lumOf(c) < 120; }
+  const u = W / 1080, T = Math.min(0.5, len * 0.4), p = local / T;
+  // sản phẩm
+  const img = hs.prod;
+  const cx = W / 2, cy = H * 0.44;
+  if (img) {
+    const k = Math.min(W * 0.8 / img.width, H * 0.56 / img.height), w = img.width * k, h = img.height * k;
+    const kind = $('hFly').value;
+    let s = 1, x = 0, y = 0, rot = 0, a = 1, blurDir = null;
+    if (kind === 'fly') { s = 0.04 + 0.96 * eBack(p); blurDir = 'zoom'; }
+    else if (kind === 'drop') { y = -(1 - eBounce(p)) * H * 0.75; blurDir = 'y'; }
+    else if (kind === 'spin') { s = 0.1 + 0.9 * eOut(p); rot = (1 - eOut(p)) * Math.PI * 3; a = cl(p * 4); }
+    else if (kind === 'slide') { x = -(1 - eBack(p)) * W * 1.1; blurDir = 'x'; }
+    else { s = 1.18 - 0.18 * eOut(p * 1.6); a = cl(p * 3); }
+    s *= 1 + 0.035 * cl((local - T) / Math.max(0.1, len - T));       // trôi nhẹ sau khi đáp
+    // bóng dưới chân sản phẩm
+    const land = cl(p * 1.2);
+    ctx.save(); ctx.globalAlpha = 0.28 * land * a;
+    const sg = ctx.createRadialGradient(cx, cy + h * 0.5 * s, 0, cx, cy + h * 0.5 * s, w * 0.45 * s);
+    sg.addColorStop(0, 'rgba(0,0,0,.9)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sg; ctx.translate(cx, cy + h * 0.5 * s); ctx.scale(1, 0.12); ctx.translate(-cx, -(cy + h * 0.5 * s));
+    ctx.beginPath(); ctx.arc(cx, cy + h * 0.5 * s, w * 0.45 * s, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    // vẽ có nhòe chuyển động khi đang bay nhanh
+    const speed = p < 1 ? Math.sin(Math.PI * cl(p)) : 0;
+    const n = blurDir && speed > 0.15 ? 6 : 1;
+    for (let i = 0; i < n; i++) {
+      const f = n > 1 ? i / (n - 1) : 0;
+      ctx.save(); ctx.globalAlpha = a / (i + 1);
+      let ss = s, xx = x, yy = y;
+      if (blurDir === 'zoom') ss = s * (1 - f * 0.25 * speed);
+      if (blurDir === 'x') xx = x - f * W * 0.12 * speed;
+      if (blurDir === 'y') yy = y - f * H * 0.08 * speed;
+      ctx.translate(cx + xx, cy + yy); ctx.rotate(rot); ctx.scale(ss, ss);
+      ctx.drawImage(img, -w / 2, -h / 2, w, h); ctx.restore();
+    }
+  } else {
+    ctx.save(); ctx.strokeStyle = dark ? 'rgba(255,255,255,.5)' : 'rgba(0,0,0,.3)'; ctx.setLineDash([14 * u, 10 * u]); ctx.lineWidth = 3 * u;
+    ctx.strokeRect(W * .2, H * .22, W * .6, H * .44); ctx.fillStyle = ctx.strokeStyle; ctx.font = `600 ${34 * u}px Poppins, sans-serif`;
+    ctx.textAlign = 'center'; ctx.fillText('Chọn ảnh sản phẩm', W / 2, H * .44); ctx.restore();
+  }
+  // tên thương hiệu + slogan (hiện sau khi sản phẩm đáp)
+  const brand = $('hBrand').value.trim(), tag = $('hTag').value.trim();
+  const tp = eOut((local - T * 0.7) / 0.35);
+  if ((brand || tag) && tp > 0) {
+    const f = fontOf($('hFont').value);
+    ctx.save(); ctx.globalAlpha = tp; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = dark ? '#fff' : '#111';
+    const by = H * 0.83 + (1 - tp) * 24 * u;
+    if (brand) { let bs = 64 * u; ctx.font = fontCss(f, bs); const mw = ctx.measureText(brand).width; if (mw > W * .8) { bs *= W * .8 / mw; ctx.font = fontCss(f, bs); }
+      ctx.fillText(brand, W / 2, by); }
+    if (tag) { ctx.globalAlpha = tp * 0.75; ctx.font = `400 ${26 * u}px Poppins, sans-serif`; ctx.fillText(tag, W / 2, by + (brand ? 58 * u : 0)); }
+    ctx.restore();
+  }
+}
+function drawVideoScene(ctx, W, H, sc, local, img) {
+  const s = sc.src, el = img || s.el, iw = img ? img.width : (s.el.videoWidth || s.vw), ih = img ? img.height : (s.el.videoHeight || s.vh);
+  const drift = sc.kind === 'main' ? 1 : 1 + 0.03 * cl(local / Math.max(0.1, sc.len));
+  ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  coverDraw(ctx, el, W, H, iw, ih, (sc.punch || 1) * drift, 0.5, 0.42); ctx.restore();
+  if (sc.kind === 'clip' && $('hBrandTop').checked && $('hBrand').value.trim()) {
+    const u = W / 1080, f = fontOf($('hFont').value);
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
+    ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 10 * u; ctx.font = fontCss(f, 46 * u);
+    ctx.fillText($('hBrand').value.trim(), W / 2, H * 0.12); ctx.restore();
+  }
+}
+
+/* ---------- chuyển cảnh ---------- */
+function coverScale(W, H, a) {      // phóng tối thiểu để khung xoay góc a vẫn phủ kín
+  const c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+  return Math.max((W * c + H * s) / W, (W * s + H * c) / H);
+}
+function blurCopies(ctx, buf, n, fn) {   // nhòe chuyển động: trung bình n bản vẽ lệch nhau
+  for (let i = 0; i < n; i++) { ctx.save(); ctx.globalAlpha = 1 / (i + 1); fn(i / Math.max(1, n - 1)); ctx.drawImage(buf, 0, 0); ctx.restore(); }
+}
+function drawTransition(ctx, W, H, type, p, A, B) {
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  if (type === 'flash') {
+    ctx.drawImage(p < 0.5 ? A : B, 0, 0);
+    ctx.fillStyle = `rgba(255,255,255,${p < 0.5 ? eIn(p * 2) : 1 - eOut((p - 0.5) * 2)})`; ctx.fillRect(0, 0, W, H); return;
+  }
+  if (type === 'whip') {
+    const sp = Math.sin(Math.PI * p);
+    if (p < 0.5) { const o = -eIn(p * 2) * W; blurCopies(ctx, A, 7, f => ctx.translate(o + f * W * 0.18 * sp, 0)); }
+    else { const o = (1 - eOut((p - 0.5) * 2)) * W; blurCopies(ctx, B, 7, f => ctx.translate(o - f * W * 0.18 * sp, 0)); }
+    return;
+  }
+  if (type === 'zoom') {
+    const sp = Math.sin(Math.PI * p);
+    const z = (buf, s) => blurCopies(ctx, buf, 7, f => { const k = s * (1 + f * 0.22 * sp); ctx.translate(W / 2, H / 2); ctx.scale(k, k); ctx.translate(-W / 2, -H / 2); });
+    if (p < 0.5) z(A, 1 + eIn(p * 2) * 1.6); else z(B, 1 + (1 - eOut((p - 0.5) * 2)) * 1.2);
+    return;
+  }
+  if (type === 'spin') {
+    const sp = Math.sin(Math.PI * p);
+    const r = (buf, ang) => blurCopies(ctx, buf, 8, f => { const a = ang - f * 0.35 * sp * Math.sign(ang || 1); const k = coverScale(W, H, a) * (1 + 0.15 * sp);
+      ctx.translate(W / 2, H / 2); ctx.rotate(a); ctx.scale(k, k); ctx.translate(-W / 2, -H / 2); });
+    if (p < 0.5) r(A, eIn(p * 2) * Math.PI * 0.55); else r(B, -(1 - eOut((p - 0.5) * 2)) * Math.PI * 0.55);
+    return;
+  }
+  // slash: một đường chéo quét từ dưới-trái lên trên-phải; hai cảnh trượt theo hướng chéo + nhòe
+  const dx = Math.cos(-Math.PI / 3), dy = Math.sin(-Math.PI / 3);          // hướng quét (lên phải)
+  const L = Math.abs(W * dx) + Math.abs(H * dy), sp = Math.sin(Math.PI * p);
+  const d = (eOut(p) - 0.5) * L * 1.15;                                    // vị trí đường chéo (tính từ tâm)
+  const nx = -dy, ny = dx;                                                  // dọc theo đường chéo
+  const half = (keepAhead) => { ctx.beginPath();
+    const cx = W / 2 + dx * d, cy = H / 2 + dy * d, R = L * 2, s = keepAhead ? 1 : -1;
+    ctx.moveTo(cx + nx * R, cy + ny * R); ctx.lineTo(cx - nx * R, cy - ny * R);
+    ctx.lineTo(cx - nx * R + dx * R * s, cy - ny * R + dy * R * s); ctx.lineTo(cx + nx * R + dx * R * s, cy + ny * R + dy * R * s); ctx.closePath(); };
+  ctx.save(); half(true); ctx.clip();           // phía trước đường chéo: cảnh A (đang bị "chém" đi)
+  blurCopies(ctx, A, 6, f => ctx.translate(dx * W * 0.25 * eIn(p) + dx * f * W * 0.1 * sp, dy * W * 0.25 * eIn(p) + dy * f * W * 0.1 * sp)); ctx.restore();
+  ctx.save(); half(false); ctx.clip();          // phía sau: cảnh B trượt vào
+  blurCopies(ctx, B, 6, f => ctx.translate(-dx * W * 0.25 * (1 - eOut(p)) - dx * f * W * 0.1 * sp, -dy * W * 0.25 * (1 - eOut(p)) - dy * f * W * 0.1 * sp)); ctx.restore();
+}
+
+/* ---------- dựng 1 khung hình tại thời điểm t ---------- */
+const bufA = document.createElement('canvas'), bufB = document.createElement('canvas');
+function plan(t) {        // cảnh nào cần vẽ tại t: {a:{sc,local}, b?, type, p}
+  const S = scenes(); if (!S.length) return null;
+  let i = S.findIndex(s => t < s.at + s.len); if (i < 0) i = S.length - 1;
+  const sc = S[i], local = t - sc.at;
+  const prev = S[i - 1], next = S[i + 1];
+  if (next && sc.tr !== 'cut' && local > sc.len - TR / 2) return { a: { sc, local }, b: { sc: next, local: local - sc.len }, type: sc.tr, p: (local - (sc.len - TR / 2)) / TR };
+  if (prev && prev.tr !== 'cut' && local < TR / 2) return { a: { sc: prev, local: prev.len + local }, b: { sc, local }, type: prev.tr, p: (local + TR / 2) / TR };
+  return { a: { sc, local } };
+}
+const srcTime = (sc, local) => Math.min(Math.max(0, sc.start + local), sc.src.dur - 0.001);
+function drawOne(ctx, W, H, part, img) {
+  if (part.sc.kind === 'product') drawProductScene(ctx, W, H, Math.max(0, part.local), part.sc.len);
+  else drawVideoScene(ctx, W, H, part.sc, Math.max(0, part.local), img);
+}
+function compose(ctx, W, H, pl, imgA, imgB) {
+  if (!pl) { ctx.fillStyle = '#111'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#777'; ctx.font = `500 ${W * .035}px Poppins, sans-serif`;
+    ctx.textAlign = 'center'; ctx.fillText('Thêm ảnh sản phẩm / video để bắt đầu', W / 2, H / 2); return; }
+  if (!pl.b) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); drawOne(ctx, W, H, pl.a, imgA); return; }
+  for (const b of [bufA, bufB]) { if (b.width !== W || b.height !== H) { b.width = W; b.height = H; } }
+  const xa = bufA.getContext('2d'), xb = bufB.getContext('2d');
+  xa.fillStyle = xb.fillStyle = '#000'; xa.fillRect(0, 0, W, H); xb.fillRect(0, 0, W, H);
+  drawOne(xa, W, H, pl.a, imgA); drawOne(xb, W, H, pl.b, imgB);
+  drawTransition(ctx, W, H, pl.type, cl(pl.p), bufA, bufB);
+}
+
+/* ---------- xem trước ---------- */
+let hPlaying = false, hT = 0, hT0w = 0, hT0 = 0, hBusy = false, hWant = null;
+function hRefresh() {
+  const { W, H } = hSize(); if (hcv.width !== W || hcv.height !== H) { hcv.width = W; hcv.height = H; }
+  hcv.style.aspectRatio = `${W}/${H}`;
+  const T = hTotal(); $('hSeek').max = T.toFixed(2); $('hTime').textContent = `${fmt(hT)} / ${fmt(T)}`;
+  $('hExport').disabled = !scenes().length;
+  if (!hPlaying) hPreview(Math.min(hT, T));
+}
+async function hPreview(t) {
+  hT = t; $('hSeek').value = t;
+  if (hBusy) { hWant = t; return; }
+  hBusy = true;
+  const { W, H } = hSize(), pl = plan(t);
+  if (pl) for (const part of [pl.a, pl.b]) if (part && part.sc.src) await seekEl(part.sc.src.el, srcTime(part.sc, Math.max(0, part.local)));
+  compose(hcv.getContext('2d'), W, H, pl);
+  $('hTime').textContent = `${fmt(t)} / ${fmt(hTotal())}`;
+  markCur(pl);
+  hBusy = false;
+  if (hWant !== null) { const w = hWant; hWant = null; hPreview(w); }
+}
+function markCur(pl) {
+  const cur = pl ? pl.a.sc : null;
+  document.querySelectorAll('#hScenes .scene').forEach(d => d.classList.toggle('cur', d.__sc === cur));
+}
+function hPlay() {
+  if (hPlaying) return hStop();
+  if (!scenes().length) return;
+  if (hT >= hTotal() - 0.05) hT = 0;
+  hPlaying = true; $('hPlay').textContent = '❚❚ Dừng'; hT0w = performance.now(); hT0 = hT;
+  requestAnimationFrame(hTick);
+}
+function hStop() {
+  hPlaying = false; $('hPlay').textContent = '▶ Phát';
+  hs.clips.concat(hs.main ? [hs.main] : []).forEach(sc => sc.src.el.pause());
+}
+function hTick() {
+  if (!hPlaying) return;
+  const T = hTotal(); hT = hT0 + (performance.now() - hT0w) / 1000;
+  if (hT >= T) { hT = T; hStop(); hPreview(T); return; }
+  const pl = plan(hT), active = new Set();
+  if (pl) for (const part of [pl.a, pl.b]) if (part && part.sc.src) {
+    const el = part.sc.src.el, want = srcTime(part.sc, Math.max(0, part.local)); active.add(el);
+    if (el.paused) { el.currentTime = want; el.play().catch(() => {}); }
+    else if (Math.abs(el.currentTime - want) > 0.25) el.currentTime = want;
+  }
+  hs.clips.concat(hs.main ? [hs.main] : []).forEach(sc => { if (!active.has(sc.src.el) && !sc.src.el.paused) sc.src.el.pause(); });
+  const { W, H } = hSize(); compose(hcv.getContext('2d'), W, H, pl);
+  $('hSeek').value = hT; $('hTime').textContent = `${fmt(hT)} / ${fmt(T)}`; markCur(pl);
+  requestAnimationFrame(hTick);
+}
+
+/* ---------- giao diện danh sách cảnh ---------- */
+function trSelect(sc, isProd) {
+  const row = document.createElement('div'); row.className = 'trrow';
+  row.innerHTML = `<span>↓ Chuyển cảnh</span><select>${TRANS.map(([v, t]) => `<option value="${v}" ${v === sc.tr ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+  row.querySelector('select').onchange = e => { if (isProd) hs.prodTr = e.target.value; else sc.tr = e.target.value;
+    hRefresh(); const S = scenes(), s = isProd ? S[0] : sc; hPreview(Math.max(0, s.at + s.len - TR / 2)); };
+  return row;
+}
+function renderScenes() {
+  const box = $('hScenes'); box.innerHTML = '';
+  const S = scenes();
+  S.forEach((sc, i) => {
+    const d = document.createElement('div'); d.className = 'scene'; d.__sc = sc;
+    const thumb = `<canvas width="144" height="256"></canvas>`;
+    if (sc.kind === 'product') {
+      d.innerHTML = `<div class="num">${i + 1}</div>${thumb}<div><div class="tag p">Sản phẩm bay vào</div>
+        <div class="hint" style="margin:0">${hs.prod ? 'Ảnh đã sẵn sàng' : 'Chưa chọn ảnh sản phẩm (cột trái)'} · ${sc.len.toFixed(1)}s</div></div><div></div>`;
+    } else {
+      const main = sc.kind === 'main';
+      d.innerHTML = `<div class="num">${i + 1}</div>${thumb}<div>
+        <div class="tag ${main ? 'm' : ''}">${main ? 'Video chính' : 'Cảnh kết quả'}</div>
+        <div class="name" style="font-size:12px;font-weight:600;word-break:break-all;margin-bottom:6px">${sc.src.file.name.replace(/</g, '&lt;')} <span class="hint">(${sc.src.dur.toFixed(1)}s)</span></div>
+        <div class="grid2">
+          <div><label>Bắt đầu từ (giây)</label><input type="number" step="0.1" min="0" data-k="start" value="${sc.start.toFixed(1)}"></div>
+          <div><label>Độ dài (giây)</label><input type="number" step="0.1" min="0.2" data-k="len" value="${sc.len.toFixed(1)}"></div>
+          ${main ? '' : `<div style="grid-column:1/3"><label>Khung hình</label><select data-k="punch">
+            ${[[1, 'Giữ nguyên'], [1.15, 'Cắt cận vừa (115%)'], [1.3, 'Cắt cận gần (130%)']].map(([v, t]) => `<option value="${v}" ${Math.abs(v - sc.punch) < 1e-6 ? 'selected' : ''}>${t}</option>`).join('')}
+          </select></div>`}
+        </div></div>
+        <div class="acts">${main ? '' : '<button data-a="up" title="Lên">↑</button><button data-a="down" title="Xuống">↓</button>'}<button data-a="del" title="Xóa">✕</button></div>`;
+      d.querySelectorAll('[data-k]').forEach(inp => inp.addEventListener(inp.tagName === 'SELECT' ? 'change' : 'input', () => {
+        const k = inp.dataset.k;
+        if (k === 'start') sc.start = cl(num(inp.value, 0), 0, Math.max(0, sc.src.dur - 0.2));
+        if (k === 'len') sc.len = Math.max(0.2, num(inp.value, 1));
+        if (k === 'punch') sc.punch = num(inp.value, 1);
+        if (sc.start + sc.len > sc.src.dur) sc.len = Math.max(0.2, sc.src.dur - sc.start);
+        hRefresh(); hPreview(sc.at + Math.min(sc.len / 2, 0.6));
+      }));
+      d.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
+        const a = b.dataset.a;
+        if (main) { if (a === 'del') { freeSrc(sc.src); hs.main = null; $('hMainInfo').textContent = ''; } }
+        else { const j = hs.clips.indexOf(sc);
+          if (a === 'del') { freeSrc(sc.src); hs.clips.splice(j, 1); }
+          if (a === 'up' && j > 0) [hs.clips[j - 1], hs.clips[j]] = [hs.clips[j], hs.clips[j - 1]];
+          if (a === 'down' && j < hs.clips.length - 1) [hs.clips[j + 1], hs.clips[j]] = [hs.clips[j], hs.clips[j + 1]]; }
+        renderScenes(); hRefresh();
+      });
+    }
+    const tc = d.querySelector('canvas').getContext('2d');
+    if (sc.kind === 'product') { if (hs.prod) { const k = Math.min(120 / hs.prod.width, 200 / hs.prod.height); tc.fillStyle = '#ebe7e1'; tc.fillRect(0, 0, 144, 256);
+      tc.drawImage(hs.prod, 72 - hs.prod.width * k / 2, 128 - hs.prod.height * k / 2, hs.prod.width * k, hs.prod.height * k); } }
+    else tc.drawImage(sc.src.thumb, 0, 0);
+    d.querySelector('canvas').onclick = () => hPreview(sc.at + Math.min(sc.len * 0.5, 0.8));
+    box.appendChild(d);
+    if (i < S.length - 1) box.appendChild(trSelect(sc, sc.kind === 'product'));
+  });
+}
+
+/* ---------- nhập file ---------- */
+async function addHookClips(files) {
+  const vids = [...files].filter(f => !/^(image|audio|text)/.test(f.type));
+  for (const [n, f] of vids.entries()) {
+    hStatus(`Đang đọc video ${n + 1}/${vids.length}…`);
+    try { const src = await loadSrc(f); hs.clips.push({ kind: 'clip', src, start: 0, len: Math.min(1.2, src.dur), punch: 1.15, tr: 'cut' }); }
+    catch (e) { hStatus(e.message); continue; }
+    if (!hs.bgSnap && !hs.main) snapBg(hs.clips[0].src);
+    renderScenes(); hRefresh();
+  }
+  if (vids.length) hStatus('');
+}
+async function setMain(file) {
+  hStatus('Đang đọc video chính…');
+  try {
+    const src = await loadSrc(file);
+    if (hs.main) freeSrc(hs.main.src);
+    hs.main = { kind: 'main', src, start: 0, len: src.dur, tr: 'cut' };
+    if (hs.clips.length) { const last = hs.clips[hs.clips.length - 1]; if (last.tr === 'cut') last.tr = 'slash'; }
+    else if (!hs.prodTr) hs.prodTr = 'spin';
+    $('hMainInfo').textContent = `${file.name} – ${src.dur.toFixed(1)}s`;
+    snapBg(src); hStatus('');
+  } catch (e) { hStatus(e.message); }
+  renderScenes(); hRefresh();
+}
+// ảnh nền mờ: chụp 1 khung hình (giải mã riêng nếu trình duyệt khóa video)
+async function snapBg(src) {
+  try {
+    let img = src.el;
+    if (isTainted(src.el)) { const d = await DecodedClip.create(src.file); d.begin(0.2); const c = await d.frameAt(0.2);
+      img = document.createElement('canvas'); img.width = c.width; img.height = c.height; img.getContext('2d').drawImage(c, 0, 0); d.close(); }
+    else { await seekEl(src.el, Math.min(0.2, src.dur / 2)); }
+    const c = document.createElement('canvas'); const iw = img.videoWidth || img.width, ih = img.videoHeight || img.height;
+    c.width = 270; c.height = Math.round(270 * ih / iw); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); hs.bgSnap = c;
+  } catch (e) { hs.bgSnap = null; }
+  hRefresh();
+}
+function trimAlpha(img) {
+  const k = Math.min(1, 1600 / Math.max(img.width, img.height)), w = Math.round(img.width * k), h = Math.round(img.height * k);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.drawImage(img, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h).data; let x0 = w, y0 = h, x1 = 0, y1 = 0;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (d[(j * w + i) * 4 + 3] > 20) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j; }
+  if (x1 <= x0 || y1 <= y0) return c;
+  const t = document.createElement('canvas'); t.width = x1 - x0 + 1; t.height = y1 - y0 + 1; t.getContext('2d').drawImage(c, -x0, -y0); return t;
+}
+const loadImgH = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+let hBgLib = null;
+async function processProduct() {
+  if (!hs.prodFile) return;
+  const job = ++hs.aiJob, st = $('hProdStatus');
+  hs.prodRaw = hs.prodRaw || await loadImgH(URL.createObjectURL(hs.prodFile));
+  hs.prod = trimAlpha(hs.prodRaw); renderScenes(); hRefresh();
+  if ($('hRm').value !== 'ai') { st.textContent = ''; return; }
+  // ảnh đã có nền trong suốt thì bỏ qua AI
+  const probe = document.createElement('canvas'); probe.width = 64; probe.height = 64; const px = probe.getContext('2d'); px.drawImage(hs.prodRaw, 0, 0, 64, 64);
+  const dd = px.getImageData(0, 0, 64, 64).data; let tr = 0; for (let i = 3; i < dd.length; i += 4) if (dd[i] < 200) tr++;
+  if (tr > 64 * 64 * 0.02) { st.textContent = 'Ảnh đã có nền trong suốt – không cần xóa nền.'; return; }
+  try {
+    st.textContent = 'Đang tải bộ xóa nền AI…';
+    if (!hBgLib) hBgLib = await import('https://esm.sh/@imgly/background-removal@1.7.0');
+    const blob = await hBgLib.removeBackground(hs.prodFile, { model: 'isnet_fp16', output: { format: 'image/png' },
+      progress: (key, cur, total) => { if (job !== hs.aiJob) return;
+        if (key.startsWith('fetch') && total) st.textContent = `Đang tải mô hình AI… ${Math.round(cur / total * 100)}%`;
+        else if (key.startsWith('compute')) st.textContent = 'Đang xóa nền…'; } });
+    if (job !== hs.aiJob) return;
+    hs.prod = trimAlpha(await loadImgH(URL.createObjectURL(blob))); st.textContent = 'Đã xóa nền xong ✓';
+  } catch (e) { if (job === hs.aiJob) st.textContent = 'Không xóa nền bằng AI được (kiểm tra mạng). Có thể dùng ảnh PNG đã tách nền.'; }
+  renderScenes(); hRefresh(); hPreview(0.6);
+}
+
+/* ---------- âm thanh & xuất ---------- */
+async function hMixAudio(T) {
+  const SR = 48000, hasMusic = !!$('hMusic').files[0], keep = $('hKeep').checked;
+  if (!hasMusic && !keep) return null;
+  const off = new OfflineAudioContext(2, Math.ceil(T * SR), SR);
+  const decode = async f => { try { return await off.decodeAudioData(await f.arrayBuffer()); } catch { return null; } };
+  if (hasMusic) { const buf = await decode($('hMusic').files[0]);
+    if (buf) { const s = off.createBufferSource(); s.buffer = buf; const g = off.createGain(), v = num($('hMusicVol').value, 0.9);
+      g.gain.setValueAtTime(v, 0); g.gain.setValueAtTime(v, Math.max(0, T - 0.6)); g.gain.linearRampToValueAtTime(0, T);
+      s.connect(g).connect(off.destination); s.start(0); } }
+  if (keep) { const cache = new Map();
+    for (const sc of scenes()) { if (!sc.src) continue;
+      if (!cache.has(sc.src.file)) cache.set(sc.src.file, await decode(sc.src.file));
+      const buf = cache.get(sc.src.file); if (!buf) continue;
+      const s = off.createBufferSource(); s.buffer = buf; const g = off.createGain(); g.gain.value = num($('hKeepVol').value, 0.8);
+      s.connect(g).connect(off.destination); s.start(sc.at, sc.start, sc.len); } }
+  return await off.startRendering();
+}
+async function hExport() {
+  if (!('VideoEncoder' in window)) { alert('Trình duyệt này chưa hỗ trợ xuất video. Hãy dùng Chrome hoặc Edge bản mới.'); return; }
+  hStop(); const btn = $('hExport'); btn.disabled = true;
+  const S = scenes(), srcs = S.filter(s => s.src).map(s => s.src);
+  try {
+    const { W, H } = hSize(), T = hTotal(), N = Math.round(T * FPS);
+    hStatus('Đang chuẩn bị…'); hProgress(0);
+    const f = fontOf($('hFont').value); await document.fonts.load(`${f.weight} 100px "${f.family}"`).catch(() => {});
+    const { Muxer, ArrayBufferTarget } = await import('https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/+esm');
+    const bitrate = W * H > 1e6 ? 12e6 : 6e6; let vcfg = null;
+    for (const codec of ['avc1.640033', 'avc1.640028', 'avc1.4d0033', 'avc1.42e033']) {
+      const cfg = { codec, width: W, height: H, bitrate, framerate: FPS };
+      try { if ((await VideoEncoder.isConfigSupported(cfg)).supported) { vcfg = cfg; break; } } catch {} }
+    if (!vcfg) throw new Error('Máy không hỗ trợ mã hóa H.264.');
+    hStatus('Đang trộn âm thanh…');
+    const audio = await hMixAudio(T); let acfg = null, acodec = null;
+    if (audio) for (const [codec, mux] of [['mp4a.40.2', 'aac'], ['opus', 'opus']]) {
+      const cfg = { codec, sampleRate: 48000, numberOfChannels: 2, bitrate: 192000 };
+      try { if ((await AudioEncoder.isConfigSupported(cfg)).supported) { acfg = cfg; acodec = mux; break; } } catch {} }
+    // video bị trình duyệt khóa → giải mã riêng
+    for (const s of srcs) { s.lastT = undefined;
+      if (window.__forceDecode || isTainted(s.el)) { hStatus(`"${s.file.name}": đang giải mã riêng…`);
+        try { s.dec = s.dec || await DecodedClip.create(s.file); }
+        catch (e) { throw new Error(`"${s.file.name}" bị trình duyệt khóa và ${e.message}. Hãy đổi video sang H.264 rồi thử lại.`); } } }
+    const target = new ArrayBufferTarget();
+    const muxer = new Muxer({ target, fastStart: 'in-memory', firstTimestampBehavior: 'offset',
+      video: { codec: 'avc', width: W, height: H, frameRate: FPS }, audio: acfg ? { codec: acodec, numberOfChannels: 2, sampleRate: 48000 } : undefined });
+    let encErr = null;
+    const venc = new VideoEncoder({ output: (ch, meta) => muxer.addVideoChunk(ch, meta), error: e => encErr = e });
+    venc.configure(vcfg);
+    const can = document.createElement('canvas'); can.width = W; can.height = H; const ctx = can.getContext('2d');
+    const getImg = async part => {
+      if (!part || !part.sc.src) return null;
+      const s = part.sc.src, tt = srcTime(part.sc, Math.max(0, part.local));
+      if (s.dec) { if (s.lastT === undefined || tt < s.lastT - 1e-4 || tt - s.lastT > 1) s.dec.begin(tt); s.lastT = tt; return await s.dec.frameAt(tt); }
+      await seekEl(s.el, tt); return null;
+    };
+    for (let fi = 0; fi < N; fi++) {
+      if (encErr) throw encErr;
+      const pl = plan(fi / FPS);
+      const ia = await getImg(pl.a);
+      // vẽ A ngay (canvas giải mã dùng chung có thể bị B ghi đè nếu cùng nguồn)
+      let ib = null;
+      if (pl.b) { if (ia) { const c = document.createElement('canvas'); c.width = ia.width; c.height = ia.height; c.getContext('2d').drawImage(ia, 0, 0); pl.__a = c; }
+        ib = await getImg(pl.b); }
+      compose(ctx, W, H, pl, pl.__a || ia, ib);
+      const frame = new VideoFrame(can, { timestamp: Math.round(fi * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
+      venc.encode(frame, { keyFrame: fi % (FPS * 2) === 0 }); frame.close();
+      while (venc.encodeQueueSize > 8) await new Promise(r => setTimeout(r, 5));
+      if (fi % 5 === 0) { hProgress(0.05 + 0.85 * fi / N); hStatus(`Đang dựng video… ${Math.round(fi / N * 100)}%`); }
+    }
+    await venc.flush(); venc.close();
+    if (acfg) {
+      hStatus('Đang mã hóa âm thanh…');
+      const aenc = new AudioEncoder({ output: (ch, meta) => muxer.addAudioChunk(ch, meta), error: e => encErr = e }); aenc.configure(acfg);
+      const L = audio.getChannelData(0), R = audio.getChannelData(1), CH = 1024;
+      for (let s = 0; s < audio.length; s += CH) { const n = Math.min(CH, audio.length - s), data = new Float32Array(n * 2);
+        data.set(L.subarray(s, s + n), 0); data.set(R.subarray(s, s + n), n);
+        const ad = new AudioData({ format: 'f32-planar', sampleRate: 48000, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(s * 1e6 / 48000), data });
+        aenc.encode(ad); ad.close(); }
+      await aenc.flush(); aenc.close(); if (encErr) throw encErr;
+    }
+    muxer.finalize(); hProgress(1);
+    const blob = new Blob([target.buffer], { type: 'video/mp4' }), a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    const name = ($('hBrand').value || 'hook').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase();
+    a.download = `hook_${name || 'video'}.mp4`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    hStatus(`Xong! Đã tải video (${(blob.size / 1048576).toFixed(1)} MB, ${T.toFixed(1)} giây).`);
+  } catch (e) { console.error(e); hStatus('Lỗi khi xuất video: ' + (e.message || e)); }
+  finally { srcs.forEach(s => { if (s.dec) { s.dec.close(); s.dec = null; } }); btn.disabled = !scenes().length; setTimeout(() => hProgress(null), 1500); hPreview(hT); }
+}
+
+/* ---------- gắn sự kiện ---------- */
+$('hFont').innerHTML = FONTS.map(f => `<option value="${f.id}" ${f.id === 'montserrat' ? 'selected' : ''}>${f.label}</option>`).join('');
+[['#ebe7e1', 'Be sáng'], ['#ffffff', 'Trắng'], ['#d9d4cc', 'Xám be'], ['#1d1d1d', 'Đen'], ['#cfd8dc', 'Xám xanh'], ['#f3e3e6', 'Hồng nhạt'], ['#e7dccb', 'Kem']].forEach(([c, n]) => {
+  const b = document.createElement('button'); b.type = 'button'; b.title = n; b.style.background = c; b.onclick = () => { $('hBgColor').value = c; hRefresh(); hPreview(Math.min(hT, 1)); };
+  $('hBgSw').appendChild(b); });
+$('hBg').addEventListener('change', () => { $('hBgColorRow').style.display = $('hBg').value === 'color' ? 'flex' : 'none';
+  $('hBgFile').style.display = $('hBg').value === 'image' ? 'block' : 'none'; hRefresh(); });
+$('hBgFile').addEventListener('change', async e => { const f = e.target.files[0]; if (!f) return; hs.bgImg = await loadImgH(URL.createObjectURL(f)); hRefresh(); });
+$('hProd').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; hs.prodFile = f; hs.prodRaw = null; processProduct(); });
+$('hRm').addEventListener('change', () => { if (hs.prodFile) { hs.prodRaw = null; processProduct(); } });
+$('hFiles').onchange = e => { addHookClips(e.target.files); e.target.value = ''; };
+$('hMainFile').onchange = e => { if (e.target.files[0]) setMain(e.target.files[0]); e.target.value = ''; };
+const hDrop = $('hDrop');
+['dragenter', 'dragover'].forEach(ev => hDrop.addEventListener(ev, e => { e.preventDefault(); hDrop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => hDrop.addEventListener(ev, e => { e.preventDefault(); hDrop.classList.remove('over'); }));
+hDrop.addEventListener('drop', e => addHookClips(e.dataTransfer.files));
+['hProdOn', 'hProdLen', 'hFly', 'hBgColor', 'hBrand', 'hTag', 'hFont', 'hBrandTop', 'hRatio'].forEach(id =>
+  $(id).addEventListener('input', () => { renderScenes(); hRefresh(); if (['hFly', 'hProdLen'].includes(id)) hReplayProduct(); }));
+$('hFont').addEventListener('change', () => { const f = fontOf($('hFont').value); document.fonts.load(`${f.weight} 100px "${f.family}"`).finally(hRefresh); });
+function hReplayProduct() {     // phát lại đoạn sản phẩm bay vào để xem kiểu mới
+  if (!$('hProdOn').checked) return; hStop(); hT = 0; hPlay();
+  setTimeout(() => { if (hPlaying && hT > 1.2) hStop(); }, 1300);
+}
+$('hPlay').onclick = hPlay;
+$('hSeek').addEventListener('input', () => { hStop(); hPreview(num($('hSeek').value, 0)); });
+$('hExport').onclick = hExport;
+document.querySelectorAll('#tab-hook .grp').forEach(d => d.addEventListener('toggle', () => {
+  if (d.open) [...d.parentElement.children].forEach(o => { if (o !== d && o.classList.contains('grp')) o.open = false; });
+}));
+renderScenes(); hRefresh();
+document.querySelector('[data-tab="hook"]').addEventListener('click', () => setTimeout(hRefresh, 0));
+window.__hook = { hs, scenes, plan, hPreview, hExport, addHookClips, setMain, processProduct, hTotal };
+}
 
 }
 })();
